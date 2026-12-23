@@ -2,7 +2,7 @@
 
 For Unity 2021.3 or later, C#. Instructions for people and for AI coding assistants. Read `AGENTS.md` first: it explains how to write the rules.
 
-**Tested** in the Unity 6000.7 editor and in a Windows build. Not tried yet: older Unity versions, Mac and Linux builds, IL2CPP, and phones.
+**Tested** with Unity 6000.7: in the editor, in Windows builds and in web builds. Not tried yet: older Unity versions, Mac and Linux builds, IL2CPP on Windows, and phones.
 
 ## How it fits together
 
