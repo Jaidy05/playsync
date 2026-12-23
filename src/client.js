@@ -67,9 +67,9 @@ export async function connect(game, options = {}) {
   // While testing, "localhost" means something else on a friend's device, so
   // share this computer's address on the local network instead.
   const isLocal = /^(localhost|127\.|\[::1\]|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-  let shareOrigin = location.origin;
+  let shareOrigin = location.origin, online = !isLocal;
   if (/^(localhost|127\.|\[::1\])/.test(location.hostname)) {
-    fetch('/playsync/local').then(r => r.json()).then(({ address }) => { if (address) shareOrigin = `${location.protocol}//${address}:${location.port}`; }).catch(() => {});
+    fetch('/playsync/local').then(r => r.json()).then(({ address, url }) => { if (url) { shareOrigin = url; online = true; } else if (address) shareOrigin = `${location.protocol}//${address}:${location.port}`; }).catch(() => {});
   }
 
   const net = {
@@ -88,7 +88,7 @@ export async function connect(game, options = {}) {
     /** Share or copy the invite link. Works on phones and plain http too. */
     async invite() {
       const url = net.shareUrl;
-      if (isLocal) notice('Test link: it only works for people on your Wi-Fi while this is running. To invite anyone, put the game online first.');
+      if (!online) notice('Test link: it only works for people on your Wi-Fi while this is running. To invite friends anywhere, run: npx playsync share');
       if (navigator.share && matchMedia('(pointer: coarse)').matches) {
         try { await navigator.share({ title: core.game.name, url }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
       }

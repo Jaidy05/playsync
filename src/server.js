@@ -36,6 +36,7 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
   const def = await loadGame(file);
   const game = prepareGame(def);
   const build = dev ? token() : null;
+  const self = { publicUrl: null }; // set by `playsync share`
   const rooms = new Map();
   const seen = new Map();
 
@@ -85,7 +86,9 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
       if (req.method !== 'GET' && req.method !== 'HEAD') return reply(405, 'text/plain', 'Method not allowed');
       let path;
       try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return reply(400, 'text/plain', 'Bad address'); }
-      if (path === '/playsync/local' && dev) return reply(200, TYPES['.json'], JSON.stringify({ address: localAddress() }));
+      if (path === '/playsync/local' && (dev || self.publicUrl)) {
+        return reply(200, TYPES['.json'], JSON.stringify(self.publicUrl ? { url: self.publicUrl } : { address: localAddress() }));
+      }
       if (path === '/healthz') return reply(200, 'text/plain', 'ok');
       if (path === '/playtest' && dev) return reply(200, TYPES['.html'], await readFile(join(HERE, 'playtest.html')));
       if (path.startsWith('/playsync/')) {
@@ -167,7 +170,7 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
   }, 10_000);
 
   await new Promise((ok, no) => { http.once('error', no); http.listen(port, host, ok); });
-  return {
+  return Object.assign(self, {
     port: http.address().port, rooms, game,
     async close() {
       clearInterval(loop); clearInterval(heartbeat);
@@ -176,5 +179,5 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
       http.closeAllConnections();
       await new Promise(ok => http.close(ok));
     },
-  };
+  });
 }

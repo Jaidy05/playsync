@@ -205,6 +205,8 @@ curl -X POST http://127.0.0.1:4001/ -d '{"input":{"left":true},"for":0.5}'   # h
 
 ## Putting it online
 
-Until the game is online, invite links only work for people on the same Wi-Fi. Tell the user this when you hand the game over: it is the first thing they will try.
+**Playtest first, for free.** Invite links from `playsync dev` work only on the same Wi-Fi. `npx playsync share` gives a temporary public link that friends anywhere can open, while the game still runs on the user's own computer. It needs Cloudflare's free tunnel program: ask the user before running `npx playsync share --install`, which downloads it, and before putting their game on the internet. Tell the user about both when you hand the game over: inviting a friend is the first thing they will try. Pay for a server only once people want to keep playing.
+
+**For good:**
 
 It is one Node program that keeps rooms in memory. Use any host that runs a long-lived Node process with WebSockets, with `playsync start` as the start command. Serverless hosts such as Vercel functions will not work for the server. Restarting it ends the games in progress. Run one copy: rooms are not shared between copies.

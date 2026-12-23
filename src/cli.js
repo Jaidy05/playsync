@@ -12,6 +12,7 @@ const HELP = `playsync: multiplayer for AI-built games
   playsync init                add AI instructions (AGENTS.md) to this project
   playsync check [game.js]     play it with bots on bad internet and list the bugs
   playsync dev [game.js]       run it, with a /playtest page and live reload
+  playsync share [game.js]     get a free temporary link so friends anywhere can test it
   playsync start [game.js]     run it for real players
   playsync join <invite link>  send computer players into a room
 
@@ -21,6 +22,7 @@ Options
   --count <n>     join: how many (default 1)
   --name <name>   join: what to call them
   --control <n>   join: play by hand through http://127.0.0.1:<n> (for AI agents)
+  --install       share: download Cloudflare's free tunnel program if it is missing
   --port <n>      default 3000, or the PORT variable
   --root <dir>    folder of web files to serve (default: the game file's folder)
   --json          check: machine-readable report
@@ -33,7 +35,7 @@ const flags = {}, rest = [];
 for (let i = 0; i < args.length; i++) {
   if (!args[i].startsWith('--')) { rest.push(args[i]); continue; }
   const k = args[i].slice(2);
-  if (['json', 'strict', 'dev', 'child', 'help'].includes(k)) flags[k] = true;
+  if (['json', 'strict', 'dev', 'child', 'help', 'install'].includes(k)) flags[k] = true;
   else if (['port', 'root', 'seed', 'game', 'brain', 'count', 'name', 'control'].includes(k) && args[i + 1] !== undefined) flags[k] = args[++i];
   else quit(`Unknown option ${args[i]}\n\n${HELP}`);
 }
@@ -120,6 +122,31 @@ if (command === 'check') {
   };
   for (const dir of new Set([dirname(file), resolve(flags.root || dirname(file))])) watch(dir, { recursive: true }, changed);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { restarting = false; child?.kill(); process.exit(0); });
+} else if (command === 'share') {
+  const file = findGame();
+  const { findTunnel, installTunnel, openTunnel } = await import('./share.js');
+  const { startServer } = await import('./server.js');
+  const { newRoomCode } = await import('./client.js');
+  let server, tunnel;
+  const stop = async code => { tunnel?.close(); await server?.close(); process.exit(code); };
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stop(0));
+  try {
+    let program = findTunnel();
+    if (!program && flags.install) program = await installTunnel();
+    if (!program) quit("Sharing uses Cloudflare's free tunnel program, cloudflared (about 60 MB, no account needed).\nTo download it from Cloudflare's official GitHub page and continue, run:\n\n  npx playsync share --install");
+    // Only the tunnel can reach it, and the playtest page stays private.
+    server = await startServer({ gameFile: file, root: flags.root, port: Number(flags.port) || 0, host: '127.0.0.1' });
+    console.log('Opening a public link. This takes about 10 seconds...');
+    tunnel = await openTunnel(server.port, { command: program, onLost: () => { console.log('The link was lost. Run this again for a new one.'); stop(1); } });
+    server.publicUrl = tunnel.url;
+    console.log(`
+${server.game.name} is online. Send this link to your friends, and open it yourself:
+
+  ${tunnel.url}/?room=${newRoomCode()}
+
+Anyone with the link can join. It works until you close this (Ctrl+C) or your computer sleeps,
+and the link is new each time. For playtests only: Cloudflare does not promise it stays up.`);
+  } catch (e) { console.error(e.message); await stop(1); }
 } else if (command === 'join') {
   if (!/^https?:/.test(target || '')) quit('Give the invite link: playsync join "http://localhost:3000/?room=ABCDE"');
   const link = new URL(target), room = link.searchParams.get('room');

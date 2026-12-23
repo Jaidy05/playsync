@@ -40,6 +40,7 @@ Then tell your AI: **"Read AGENTS.md, then make this game multiplayer."**
 | `playsync new my-game` | A small working game to start from |
 | `playsync check` | Find multiplayer bugs. Takes seconds, exits 1 on errors, `--json` for tools |
 | `playsync dev` | Run it. `/playtest` shows up to 4 players side by side with adjustable lag and bots |
+| `playsync share` | A free temporary link, so friends anywhere can playtest it before you pay for hosting |
 | `playsync start` | Run it for real players |
 
 ## How it works
