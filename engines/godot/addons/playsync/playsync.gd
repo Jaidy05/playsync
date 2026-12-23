@@ -87,6 +87,7 @@ var _drawn_at := 0.0
 
 func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS  # pausing must not drop the connection
+	process_priority = -1000  # go first, so what you draw is never a frame old
 
 
 ## Join a room. `address` is a server ("http://localhost:3000") or a whole

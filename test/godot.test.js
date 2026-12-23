@@ -61,6 +61,8 @@ describe('godot', { skip: !GODOT && 'set GODOT to run these', concurrency: 3 }, 
     t.after(() => { wire.close(); for (const w of wires) w.destroy(); });
     return { port: wire.address().port, cut: () => { for (const w of wires) w.destroy(); } };
   }
+  // Moved more than 3 units further than top speed allows in that frame.
+  const jumped = ([, d, dt]) => Math.abs(d) > 260 * dt * 1.2 + 3;
   const middle = list => list.sort((a, b) => a - b)[list.length >> 1];
 
   function compare(godot, seen) {
@@ -91,7 +93,7 @@ describe('godot', { skip: !GODOT && 'set GODOT to run these', concurrency: 3 }, 
     assert.ok(last[hello.me].score > 0, 'never got a coin');
     assert.ok(g.all('event').some(([n, d]) => n === 'coin' && d.by === hello.me));
     // Nothing may be drawn moving faster than the rules allow, except briefly to catch up.
-    const drawn = g.all('drawn').slice(100), fast = drawn.filter(([, d, dt]) => dt > 0.004 && Math.abs(d) / dt > 260 * 1.5);
+    const drawn = g.all('drawn').slice(100), fast = drawn.filter(jumped);
     assert.ok(drawn.length > 300);
     assert.ok(fast.length < drawn.length * 0.01, `${fast.length} jumps in ${drawn.length}`);
     assert.match(g.all('url')[0], /^http:\/\/\d+\.\d+\.\d+\.\d+:\d+\/\?room=GODOT$/);
@@ -149,20 +151,22 @@ describe('godot', { skip: !GODOT && 'set GODOT to run these', concurrency: 3 }, 
     assert.ok(ms[2] < 190, `without took ${ms[2]} ms`);
   });
 
-  test('moving with 200 ms of delay is smooth', async t => {
+  for (const stutter of [0, 1]) test(`moving with 200 ms of delay is smooth${stutter ? ', also on a stuttering device' : ''}`, async t => {
     const s = await startServer({ gameFile: coins, port: 0, log: () => {} });
     t.after(() => s.close());
     const line = await cable(t, s.port, 100);
     const other = joinRoom(await loadGame(coins), { server: `http://localhost:${s.port}`, room: 'FAR', name: 'Node' });
     t.after(() => other.stop());
-    const g = player({ link: `http://127.0.0.1:${line.port}`, room: 'FAR', play: 'circle', seconds: 8 });
+    const g = player({ link: `http://127.0.0.1:${line.port}`, room: 'FAR', play: 'circle', seconds: 8, stutter });
     await g.done;
     assert.equal(g.errors, '');
-    const me = g.all('joined')[0].me;
-    const moves = g.all('drawn').filter(([id, , dt]) => id === me && dt > 0.004).slice(60);
-    const jumps = moves.filter(([, d, dt]) => Math.abs(d) / dt > 260 * 1.5);
-    t.diagnostic(`${jumps.length} jumps in ${moves.length} frames`);
-    assert.ok(moves.length > 300);
+    const { me } = g.all('joined')[0];
+    const moves = g.all('drawn').filter(([id]) => id === me).slice(60);
+    const jumps = moves.filter(jumped), wrong = moves.filter(([, d, , dt]) => jumped([0, d, dt]));
+    t.diagnostic(`${jumps.length} jumps in ${moves.length} frames (${wrong.length} if compared with the wrong frame)`);
+    const worst = moves.map(([, d, was, dt], i) => ({ i, moved: +d.toFixed(1), allowed: +(260 * was).toFixed(1), thisFrame: +(260 * dt).toFixed(1) })).sort((p, q) => (Math.abs(q.moved) - q.allowed) - (Math.abs(p.moved) - p.allowed)).slice(0, 5);
+    t.diagnostic(`worst: ${JSON.stringify(worst)}`);
+    assert.ok(moves.length > 150);
     assert.ok(jumps.length <= moves.length * 0.01, `${jumps.length} jumps in ${moves.length} frames`);
   });
 

@@ -7,6 +7,7 @@ var opts := {}
 var jumps: Array[float] = []
 var last_x := {}
 var started := 0
+var last_delta := 0.0
 
 
 func say(kind: String, data: Variant = null) -> void:
@@ -62,8 +63,12 @@ func _process(delta: float) -> bool:
 	for id in drawn.get("players", {}):
 		if drawn.players[id].has("x"):
 			if last_x.has(id):
-				say("drawn", [id, drawn.players[id].x - last_x[id], delta])
+				# This runs before the connector does, so it sees the previous frame.
+				say("drawn", [id, drawn.players[id].x - last_x[id], last_delta, delta])
 			last_x[id] = drawn.players[id].x
+	last_delta = delta
+	if opts.get("stutter", "0") == "1":
+		OS.delay_msec(randi_range(0, 30))
 	return false
 
 
