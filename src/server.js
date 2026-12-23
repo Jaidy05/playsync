@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { networkInterfaces } from 'node:os';
-import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room } from './room.js';
@@ -118,9 +118,20 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
       let target = normalize(join(staticRoot, path));
       if (target !== staticRoot && !target.startsWith(staticRoot.endsWith(sep) ? staticRoot : staticRoot + sep)) return reply(404, 'text/plain', 'Not found');
       const info = await stat(target).catch(() => null);
-      if (info?.isDirectory()) target = join(target, 'index.html');
+      if (info?.isDirectory()) {
+        // Without the last slash, the page would look for its files in the wrong folder.
+        if (!path.endsWith('/')) {
+          res.writeHead(302, { location: `${encodeURIComponent(basename(target))}/${new URL(req.url, 'http://x').search}` });
+          return res.end();
+        }
+        target = join(target, 'index.html');
+      }
       const body = await readFile(target).catch(() => null);
-      return body ? reply(200, TYPES[extname(target).toLowerCase()] || 'application/octet-stream', body) : reply(404, 'text/plain', 'Not found');
+      if (!body) return reply(404, 'text/plain', 'Not found');
+      // Game engines export files that are already compressed: game.wasm.gz.
+      const packed = { '.gz': 'gzip', '.br': 'br' }[extname(target).toLowerCase()];
+      if (packed) res.setHeader('content-encoding', packed);
+      return reply(200, TYPES[extname(packed ? target.slice(0, -3) : target).toLowerCase()] || 'application/octet-stream', body);
     } catch (e) {
       log(`[server error] ${e.stack || e}`);
       if (!res.headersSent) reply(500, 'text/plain', 'Server error');

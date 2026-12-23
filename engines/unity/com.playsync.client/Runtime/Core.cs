@@ -10,6 +10,26 @@ namespace Playsync
     /// </summary>
     internal sealed class Core : IDisposable
     {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        /// <summary>What to ask the server for: a browser also needs playsync's own code.</summary>
+        public const string Wants = "web";
+
+        private static bool _taken; // a page can run one game's rules at a time
+
+        public static Core TryCreate()
+        {
+            if (_taken) return null;
+            _taken = true;
+            return new Core();
+        }
+
+        /// <summary>Returns text. It starts with "!" if the rules failed.</summary>
+        public string Call(string function, string argument) => Browser.Call(function, argument);
+
+        public void Dispose() => _taken = false;
+#else
+        public const bool Wants = true;
+
         [DllImport(Plugin)] private static extern IntPtr playsync_new();
         [DllImport(Plugin)] private static extern void playsync_free(IntPtr core);
         [DllImport(Plugin)] private static extern IntPtr playsync_call(IntPtr core, byte[] function, byte[] argument);
@@ -22,9 +42,6 @@ namespace Playsync
         /// <summary>Null where the plugin does not exist, such as on phones.</summary>
         public static Core TryCreate()
         {
-#if UNITY_WEBGL && !UNITY_EDITOR
-            return null;
-#else
             try
             {
                 var core = playsync_new();
@@ -34,7 +51,6 @@ namespace Playsync
             {
                 return null;
             }
-#endif
         }
 
         /// <summary>Returns text. It starts with "!" if the rules failed.</summary>
@@ -51,5 +67,6 @@ namespace Playsync
             if (_core != IntPtr.Zero) playsync_free(_core);
             _core = IntPtr.Zero;
         }
+#endif
     }
 }

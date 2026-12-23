@@ -1,0 +1,7 @@
+{
+  "name": "Playsync.Editor",
+  "rootNamespace": "Playsync.Editor",
+  "references": [],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

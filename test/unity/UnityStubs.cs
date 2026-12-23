@@ -21,6 +21,10 @@ namespace UnityEngine
     public class Behaviour : Component { }
     public class MonoBehaviour : Behaviour { }
     public class Renderer : Component { public Material material { get; set; } }
+    public class BoxCollider : Component { }
+    public class SphereCollider : Component { }
+    public class MeshFilter : Component { }
+    public class MeshRenderer : Renderer { }
     public class Shader : Object { public static Shader Find(string name) => null; }
     public class Material : Object { public Material(Shader shader) { } public Color color { get; set; } }
     public class Camera : Behaviour { public static Camera main => null; public bool orthographic { get; set; } public float orthographicSize { get; set; } }

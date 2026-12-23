@@ -49,6 +49,32 @@ const pluginMeta = (path, p) => meta(path, `PluginImporter:
   assetBundleVariant: 
 `);
 
+const webMeta = path => meta(path, `PluginImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  iconMap: {}
+  executionOrder: {}
+  defineConstraints: []
+  isPreloaded: 0
+  isOverridable: 0
+  isExplicitlyReferenced: 0
+  validateReferences: 1
+  platformData:
+  - first:
+      Any: 
+    second:
+      enabled: 0
+      settings: {}
+  - first:
+      WebGL: WebGL
+    second:
+      enabled: 1
+      settings: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+`);
+
 export function addUnityPackage(engines, project) {
   const to = join(project, 'Packages', 'com.playsync.client');
   cpSync(join(engines, 'unity', 'com.playsync.client'), to, { recursive: true });
@@ -60,10 +86,11 @@ export function addUnityPackage(engines, project) {
     cpSync(join(engines, 'godot', 'addons', 'playsync', 'bin', p.from), join(to, path));
     plugins.set(path, p);
   }
+  const web = 'Runtime/Plugins/web/playsync.jslib';
   for (const f of readdirSync(to, { recursive: true })) {
     const path = f.replaceAll('\\', '/');
     if (path.endsWith('.meta')) continue;
     const plugin = plugins.get(path);
-    writeFileSync(join(to, `${path}.meta`), plugin ? pluginMeta(path, plugin) : meta(path, statSync(join(to, path)).isDirectory() ? 'folderAsset: yes\n' : ''));
+    writeFileSync(join(to, `${path}.meta`), plugin ? pluginMeta(path, plugin) : path === web ? webMeta(path) : meta(path, statSync(join(to, path)).isDirectory() ? 'folderAsset: yes\n' : ''));
   }
 }

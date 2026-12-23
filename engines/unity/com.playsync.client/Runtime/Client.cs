@@ -54,7 +54,7 @@ namespace Playsync
         public string Room { get; private set; } = "";
         public bool Connected { get; private set; }
         /// <summary>True when controls are answered at once, false when they wait for the server.</summary>
-        public bool IsInstant => _core != null;
+        public bool IsInstant => _core != null && _starting == 0;
         /// <summary>Facts about the game: name, tickRate, input, actions, maxPlayers.</summary>
         public JObject Info { get; private set; }
         /// <summary>An invite link. Join() accepts it, and it opens the browser version if there is one.</summary>
@@ -67,6 +67,8 @@ namespace Playsync
         private bool _active, _wasJoined;
         private double _retryAt, _tick, _tickAt, _viewTick = -1, _actedTick, _owed, _drawnAt;
         private int _tries;
+        private double _starting; // when the core began to load, if it still is
+        private List<string> _held = new List<string>(); // messages that arrived meanwhile
         private long _nextFrame = 1;
         private JObject _doc, _input = new JObject(), _sentInput;
         private double _rate = 30;
@@ -86,11 +88,10 @@ namespace Playsync
         public void Join(string address, string room = "", string playerName = "")
         {
             Leave();
-#if UNITY_WEBGL && !UNITY_EDITOR
-            Failed?.Invoke("playsync does not support Unity web builds yet.");
-            return;
-#else
             var text = address.Trim();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            var page = FromPage(ref text, ref room);
+#endif
             if (text.StartsWith("ws")) text = "http" + text.Substring(2);
             else if (!text.StartsWith("http")) text = "http://" + text;
             if (!Uri.TryCreate(text, UriKind.Absolute, out var link)) { Failed?.Invoke($"\"{address}\" is not a valid address."); return; }
@@ -100,19 +101,45 @@ namespace Playsync
             _server = link.GetLeftPart(UriPartial.Authority);
             _shareServer = _server;
             _path = link.AbsolutePath;
+            if (_path.EndsWith("/index.html")) _path = _path.Substring(0, _path.Length - 10);
             Room = string.IsNullOrEmpty(room) ? NewRoomCode() : room;
             _name = playerName ?? "";
             _active = true;
             _tries = 0;
-            Open();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            _isPage = page;
+            _token = Browser.Call("seat", Room.ToUpperInvariant());
+            if (_token == "") _token = null;
 #endif
+            Open();
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private bool _isPage; // the page's own address is the invite link
+
+        // A web build that the playsync server hosts joins that server, and the
+        // room in the page's own link. "localhost" is only the setting for testing
+        // in the editor, unless Unity's Build And Run made the page, at "/".
+        private static bool FromPage(ref string address, ref string room)
+        {
+            var page = new Uri(Browser.Call("page"));
+            var hosted = !page.IsLoopback || page.AbsolutePath != "/";
+            var use = address == "" || hosted && address.Contains("//localhost") || hosted && address.Contains("//127.");
+            if (!use) return false;
+            if (string.IsNullOrEmpty(room) && address.Contains("room=")) room = Uri.UnescapeDataString(address.Substring(address.IndexOf("room=") + 5).Split('&')[0]);
+            address = page.AbsoluteUri;
+            return true;
+        }
+#endif
 
         /// <summary>Leave for good. Losing the connection by accident keeps your seat instead.</summary>
         public void Leave()
         {
             if (_socket != null)
             {
+#if UNITY_WEBGL && !UNITY_EDITOR
+                Browser.Call("left", Room);
+#endif
                 _socket.Send("{\"t\":\"leave\"}");
                 _socket.Close();
             }
@@ -147,7 +174,7 @@ namespace Playsync
                 if (Info != null && Info["input"][p.Name] == null) { Warning?.Invoke($"no input \"{p.Name}\". Your game has: {string.Join(", ", ((JObject)Info["input"]).Properties().Select(x => x.Name))}"); continue; }
                 _input[p.Name] = p.Value;
             }
-            if (_core != null) Run("input", Write(_input));
+            if (IsInstant) Run("input", Write(_input));
         }
 
         /// <summary>A move that happens once, e.g. Act("shoot", new { angle = 1.5f }). Delivered exactly once.</summary>
@@ -155,7 +182,7 @@ namespace Playsync
         {
             if (Info != null && !Info["actions"].Any(a => (string)a == action)) { Warning?.Invoke($"no action \"{action}\". Your game has: {string.Join(", ", Info["actions"])}"); return; }
             var move = new JArray(action, payload == null ? JValue.CreateNull() : ToJson(payload));
-            if (_core != null) { Run("act", Write(move)); return; }
+            if (IsInstant) { Run("act", Write(move)); return; }
             if (_outbox.Count == 0) _actedTick = _viewTick;
             _outbox.Add(move);
         }
@@ -169,7 +196,7 @@ namespace Playsync
         {
             Steps();
             if (_snapshots.Count == 0) return null;
-            if (_core != null)
+            if (IsInstant)
             {
                 var now = Now;
                 var text = Run("render", Write(new JArray(Math.Min(1, _owed), Math.Min(0.1, now - _drawnAt))));
@@ -196,8 +223,8 @@ namespace Playsync
             if (Instant)
             {
                 var core = _core ?? Core.TryCreate(); // only ask for the rules if they can run here
-                if (core != null) hello["rules"] = true;
-                if (core != _core) core.Dispose();
+                if (core != null) hello["rules"] = Core.Wants;
+                if (core != _core) core?.Dispose();
             }
             _socket = new Socket(new Uri("ws" + _server.Substring(4) + "/playsync/socket"), Write(hello));
         }
@@ -212,7 +239,11 @@ namespace Playsync
                 if (Now >= _retryAt) Open();
                 return;
             }
-            while (_active && _socket != null && _socket.TryRead(out var text)) Receive(text);
+            if (_starting > 0) CheckCore();
+            while (_active && _socket != null && _socket.TryRead(out var text))
+            {
+                if (_starting > 0) _held.Add(text); else Receive(text);
+            }
             if (!_active || _socket == null) return;
             if (_socket.IsOver)
             {
@@ -232,6 +263,7 @@ namespace Playsync
         private void Lost()
         {
             _socket = null;
+            if (_starting > 0) StopCore(); // dropped while loading: begin again next time
             _retryAt = Now + Math.Min(5, 0.25 * Math.Pow(2, _tries++)) * (0.7 + Dice.NextDouble() * 0.6);
             if (!Connected) return;
             Connected = false;
@@ -255,7 +287,7 @@ namespace Playsync
                 case "bye": Stop("You joined from somewhere else."); break;
                 case "hi": Welcome(m, text); break;
                 case "s":
-                    if (_core != null) RunAndSend("receive", text);
+                    if (IsInstant) RunAndSend("receive", text);
                     Apply(m);
                     break;
             }
@@ -269,6 +301,9 @@ namespace Playsync
             Room = (string)m["room"];
             _token = (string)m["token"];
             Info = game;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Browser.Call("joined", Write(new JArray(Room, _token, _isPage)));
+#endif
             // "localhost" means something else on a friend's device.
             if (m["share"] != null && new Uri(_server).IsLoopback) _shareServer = (string)m["share"];
             _rate = (double)game["tickRate"];
@@ -328,7 +363,7 @@ namespace Playsync
 
         private void Step()
         {
-            if (_core != null) { _nextFrame++; RunAndSend("step", ""); return; }
+            if (IsInstant) { _nextFrame++; RunAndSend("step", ""); return; }
             var count = Math.Min(MaxActions, _outbox.Count);
             var inputChanged = _sentInput == null || !JToken.DeepEquals(_input, _sentInput);
             // Silence means "still holding the same controls". Shooters also need to
@@ -356,8 +391,26 @@ namespace Playsync
             _core = Core.TryCreate();
             if (_core == null) return;
             _core.Call("start", text);
+            _starting = Now;
+            _held = new List<string> { hello };
+            CheckCore();
+        }
+
+        // The plugin is ready at once. A browser takes a moment to load the rules,
+        // and what the server says until then has to wait.
+        private void CheckCore()
+        {
             var status = _core.Call("status", "");
-            if (status != "ready") { CoreFailed(status); return; }
+            if (status == "loading" && Now - _starting < 10) return;
+            _starting = 0;
+            var waiting = _held;
+            _held = new List<string>();
+            if (status == "ready") CoreReady(waiting[0]); else CoreFailed(status);
+            foreach (var text in waiting.Skip(1)) if (_active) Receive(text);
+        }
+
+        private void CoreReady(string hello)
+        {
             RunAndSend("receive", hello);
             // Moves made before now, and controls already held.
             Run("input", Write(_input));
@@ -393,6 +446,7 @@ namespace Playsync
         {
             _core?.Dispose();
             _core = null;
+            _starting = 0;
         }
 
         // ---- smoothing ----

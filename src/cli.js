@@ -58,6 +58,9 @@ function findGame() {
   quit(target ? `There is no file at ${target}` : 'No game file found. Expected public/game.js, or name one: playsync check path/to/game.js');
 }
 
+/** Web exports of Unity and Godot games live in play/, next to the page. */
+const hasExport = file => existsSync(join(resolve(flags.root || dirname(file)), 'play', 'index.html'));
+
 function makeGame(dir) {
   if (existsSync(dir) && readdirSync(dir).length) quit(`${dir} already has files in it.`);
   mkdirSync(dir, { recursive: true });
@@ -121,6 +124,7 @@ if (command === 'check') {
     console.log(`${s.game.name} is running at http://localhost:${s.port}`);
     if (command === 'dev') {
       const { localAddress } = await import('./server.js');
+      if (hasExport(file)) console.log(`Web export:      http://localhost:${s.port}/play/`);
       console.log(`Playtest alone:  http://localhost:${s.port}/playtest`);
       if (localAddress()) console.log(`On your Wi-Fi:   http://${localAddress()}:${s.port}`);
     }
@@ -169,7 +173,7 @@ if (command === 'check') {
     console.log(`
 ${server.game.name} is online. Send this link to your friends, and open it yourself:
 
-  ${tunnel.url}/?room=${newRoomCode()}
+  ${tunnel.url}/${hasExport(file) ? 'play/' : ''}?room=${newRoomCode()}
 
 Anyone with the link can join. It works until you close this (Ctrl+C) or your computer sleeps,
 and the link is new each time. For playtests only: Cloudflare does not promise it stays up.`);

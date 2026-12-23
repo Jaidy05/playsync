@@ -51,7 +51,7 @@ The server runs the rules and has the final say. Each player's device runs the s
 
 ## Limits
 
-- The rules are always JavaScript. Browser and Godot 4 games are supported (instant controls in Godot need Windows, Mac, Linux or a web export). Unity works in the editor and in Windows builds; its web builds are not supported, and Mac and phones are untested. Not Unreal or Roblox so far.
+- The rules are always JavaScript. Browser and Godot 4 games are supported (instant controls in Godot need Windows, Mac, Linux or a web export). Unity works in the editor, Windows builds and web builds; Mac and phones are untested. Not Unreal or Roblox so far.
 - Rooms of up to roughly 16 players. It is not for MMOs.
 - One server process. Rooms live in memory and end if it restarts. No accounts or saved progress.
 - `check` tests the rules, not the page. A pass does not mean the game looks right or is fun.

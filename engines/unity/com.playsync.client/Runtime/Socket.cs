@@ -1,3 +1,4 @@
+#if !UNITY_WEBGL || UNITY_EDITOR
 using System;
 using System.Collections.Concurrent;
 using System.IO;
@@ -107,3 +108,4 @@ namespace Playsync
         }
     }
 }
+#endif

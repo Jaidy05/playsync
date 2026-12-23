@@ -78,16 +78,26 @@ public class Game : MonoBehaviour
 | `Room`, `Players`, `Connected`, `IsInstant`, `Leave()` | |
 | `Info` | Facts about the game: `name`, `tickRate`, `input`, `actions`, `maxPlayers` |
 
+## Play it in a browser
+
+In Unity, choose **Playsync > Build for Web**. The first time takes several minutes. It needs Unity's Web Build Support, which Unity Hub adds under Installs. The build goes to `Server/public/play`, so your playsync server hosts it:
+
+- `npx playsync dev`: play at `http://localhost:3000/play/`
+- `npx playsync share`: prints a public link to it for your friends
+
+The page joins the server it came from, and the room in its own link. Leave **Server** at `http://localhost:3000` for this. Any other address you set there is used as it is.
+
+Invite links from a web player open the web version. Links from the Unity editor or a Windows game open `Server/public/index.html`. To send those players to the web version too, make that file: `<script>location.replace('/play/' + location.search)</script>`
+
 ## Good to know
 
 - Unity has two input systems, and a project may have only one. The code above is for the new one (most Unity 6 templates). If `UnityEngine.InputSystem` is not found, use `Input.GetAxisRaw("Horizontal")` and `Input.GetMouseButtonDown(0)`; if those throw an error, use the new one. `Assets/CoinDash.cs` supports both.
-- **Everything bright pink?** That is a missing material, not playsync. Shapes made in code with `CreatePrimitive` need a material from your project, or `new Material(Shader.Find("Sprites/Default"))`.
+- **Everything bright pink?** That is a missing material, not playsync. Shapes made in code with `CreatePrimitive` need a material from your project, or `new Material(Shader.Find("Sprites/Default"))`. In web builds they also need their collider types named in a script, as `Assets/CoinDash.cs` does; prefabs have neither problem.
 - State is JSON (Newtonsoft `JObject`): read it with `(float)p["x"]`, `(int)p["score"]`, `(string)p["name"]`.
 - For a countdown, keep the seconds left in the state.
 - Rotation is smoothed if the field is called `angle` or `rotation`, in radians. Unity uses degrees: multiply by `Mathf.Rad2Deg`.
 - Always show the room code or a "Copy invite" button (`GUIUtility.systemCopyBuffer = net.ShareUrl`).
-- **Controls answer at once** on Windows, Mac and Linux, because the plugin also runs the rules on the player's device. On phones, and in games with `secret` or `view`, the game still works but your own character answers after about a tenth of a second plus the ping. `net.Client.IsInstant` tells you which.
-- Unity **web builds are not supported yet**. Give web players the browser version instead.
+- **Controls answer at once** on Windows, Mac, Linux and in web builds, because the player's device also runs the rules. In phone apps, and in games with `secret` or `view`, the game still works but your own character answers after about a tenth of a second plus the ping. `net.Client.IsInstant` tells you which.
 - **For the quickest controls:** in `Update`, call `SetInput` and `Act` before you read `View`. In a fast game, set `tickRate: 60` in the rules: it costs the server twice the work, and controls answer sooner.
 - Shooters: set `lagCompensation: true` in the rules, use `ctx.seenBy()` as `AGENTS.md` explains, and aim using what `View` shows.
 - To update playsync, close Unity, then run `npx playsync unity` in the project again.

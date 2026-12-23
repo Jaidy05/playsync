@@ -74,5 +74,5 @@ func _process(_delta: float) -> void:
 - After adding playsync to a project, open it in the editor once (or run the `--import` command) so Godot finds the plugin.
 - To update playsync, close Godot, then run `npx playsync godot` in the project again.
 - Before you export the game, set the address in `join()` to where your server is online. `npx playsync share` gives a temporary one for playtests.
-- **Web export:** make the folder `server/public/play`, then export to `server/public/play/index.html` with Thread Support off (a new project has this preset). The playsync server then hosts it at `/play/`. In a web export, pass `""` as the address: it joins the server and room in the page's own link.
+- **Web export:** make the folder `server/public/play`, then export to `server/public/play/index.html` with Thread Support off (a new project has this preset). The playsync server then hosts it at `/play/`, and `npx playsync share` prints the link to it. In a web export, pass `""` as the address: it joins the server and room in the page's own link.
 - Android exports need the Internet permission.

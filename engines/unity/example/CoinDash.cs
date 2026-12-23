@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Playsync;
@@ -12,6 +13,9 @@ using UnityEngine;
 public class CoinDash : MonoBehaviour
 {
     private const float Scale = 0.02f; // 50 units in the rules are 1 in Unity
+
+    // CreatePrimitive needs these. Web builds leave out what no script mentions.
+    private static readonly Type[] Needed = { typeof(BoxCollider), typeof(SphereCollider), typeof(MeshFilter), typeof(MeshRenderer) };
 
     private PlaysyncNet _net;
     private GameObject _playerShape, _coin;
@@ -60,6 +64,7 @@ public class CoinDash : MonoBehaviour
     // This one works in every render pipeline.
     private static GameObject Shape(PrimitiveType type, float size)
     {
+        if (Needed.Length == 0) return null;
         var shape = GameObject.CreatePrimitive(type);
         shape.transform.localScale = Vector3.one * (size * Scale);
         shape.GetComponent<Renderer>().material = new Material(Shader.Find("Sprites/Default"));
