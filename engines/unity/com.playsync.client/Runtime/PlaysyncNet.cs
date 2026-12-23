@@ -68,6 +68,16 @@ namespace Playsync
             Client.Join(address, roomCode, playerName);
         }
 
+        /// <summary>Puts the invite link on the clipboard, also in a browser.</summary>
+        public void CopyInvite()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            Browser.Call("copy", ShareUrl);
+#else
+            GUIUtility.systemCopyBuffer = ShareUrl;
+#endif
+        }
+
         /// <summary>Controls that are held, e.g. SetInput(new { x = Input.GetAxisRaw("Horizontal") }).</summary>
         public void SetInput(object controls) => Client.SetInput(controls);
 

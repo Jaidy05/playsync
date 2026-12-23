@@ -78,6 +78,20 @@ window.playsyncWeb ??= (() => {
 			history.replaceState(null, '', page);
 		},
 		left: room => sessionStorage.removeItem(key(room)),
+		copy(text) {
+			const old = () => {
+				// Pages without https, such as on your own Wi-Fi, only have this way.
+				const box = document.createElement('textarea');
+				box.value = text;
+				box.style.cssText = 'position:fixed;opacity:0';
+				document.body.append(box);
+				box.select();
+				document.execCommand('copy');
+				box.remove();
+				document.querySelector('canvas')?.focus();
+			};
+			if (navigator.clipboard) navigator.clipboard.writeText(text).catch(old); else old();
+		},
 		open(text) {
 			const [address, hello] = JSON.parse(text), ws = new WebSocket(address);
 			const s = { ws, got: [], waiting: [hello], over: null };

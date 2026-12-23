@@ -94,7 +94,7 @@ public class CoinDash : MonoBehaviour
         if (_net.State == null) return;
         if (GUI.Button(new Rect(12, 36, 110, 26), "Copy invite"))
         {
-            GUIUtility.systemCopyBuffer = _net.ShareUrl;
+            _net.CopyInvite();
             _status = "Room " + _net.Client.Room + ": link copied";
         }
         var lines = new List<string>();

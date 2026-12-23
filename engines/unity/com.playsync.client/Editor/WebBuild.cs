@@ -45,7 +45,20 @@ namespace Playsync.Editor
             }
             finally { PlayerSettings.WebGL.compressionFormat = compression; }
             if (report.summary.result != BuildResult.Succeeded) { Tell("The web build failed. The Console says why.", true); return; }
+            // Unity's own page shows the game in a small box. Fill the window instead.
+            // A project with its own web template keeps its page as it is.
+            if (PlayerSettings.WebGL.template.StartsWith("APPLICATION:")) FillWindow(Path.Combine(Folder, "index.html"));
             Tell($"Built {string.Join(", ", scenes)}.\n\nRun \"npx playsync dev\" in the Server folder, then open http://localhost:3000/play/", false);
+        }
+
+        private static void FillWindow(string page)
+        {
+            const string style = "<style>html,body{margin:0;height:100%;overflow:hidden;background:#1a1d22}"
+                + "#unity-container{position:static!important;transform:none!important}"
+                + "#unity-canvas{display:block;outline:none;width:100vw!important;height:100vh!important}"
+                + "#unity-footer{display:none!important}</style>";
+            var html = File.ReadAllText(page);
+            if (!html.Contains(style)) File.WriteAllText(page, html.Replace("</head>", style + "</head>"));
         }
 
         private static void Tell(string message, bool problem)

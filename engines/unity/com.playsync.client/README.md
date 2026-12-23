@@ -70,6 +70,7 @@ public class Game : MonoBehaviour
 | `SetInput(new {...})`, `Act(name, payload)` | The names come from `input` and `actions` in `game.js` |
 | `MatchObjects(parent, things, prefab, draw)` | Keeps one copy of a prefab per player, bullet, enemy... |
 | `Me`, `ShareUrl` | Your player id, and the invite link |
+| `CopyInvite()` | Puts the invite link on the clipboard. `GUIUtility.systemCopyBuffer` does not work in a browser |
 
 | On `net.Client` | |
 |---|---|
@@ -85,7 +86,7 @@ In Unity, choose **Playsync > Build for Web**. The first time takes several minu
 - `npx playsync dev`: play at `http://localhost:3000/play/`
 - `npx playsync share`: prints a public link to it for your friends
 
-The page joins the server it came from, and the room in its own link. Leave **Server** at `http://localhost:3000` for this. Any other address you set there is used as it is.
+The page joins the server it came from, and the room in its own link. Leave **Server** at `http://localhost:3000` for this. Any other address you set there is used as it is. The game fills the browser window, unless your project has its own web template.
 
 Invite links from a web player open the web version. Links from the Unity editor or a Windows game open `Server/public/index.html`. To send those players to the web version too, make that file: `<script>location.replace('/play/' + location.search)</script>`
 
@@ -96,7 +97,7 @@ Invite links from a web player open the web version. Links from the Unity editor
 - State is JSON (Newtonsoft `JObject`): read it with `(float)p["x"]`, `(int)p["score"]`, `(string)p["name"]`.
 - For a countdown, keep the seconds left in the state.
 - Rotation is smoothed if the field is called `angle` or `rotation`, in radians. Unity uses degrees: multiply by `Mathf.Rad2Deg`.
-- Always show the room code or a "Copy invite" button (`GUIUtility.systemCopyBuffer = net.ShareUrl`).
+- Always show the room code or a "Copy invite" button that calls `net.CopyInvite()`.
 - **Controls answer at once** on Windows, Mac, Linux and in web builds, because the player's device also runs the rules. In phone apps, and in games with `secret` or `view`, the game still works but your own character answers after about a tenth of a second plus the ping. `net.Client.IsInstant` tells you which.
 - **For the quickest controls:** in `Update`, call `SetInput` and `Act` before you read `View`. In a fast game, set `tickRate: 60` in the rules: it costs the server twice the work, and controls answer sooner.
 - Shooters: set `lagCompensation: true` in the rules, use `ctx.seenBy()` as `AGENTS.md` explains, and aim using what `View` shows.
