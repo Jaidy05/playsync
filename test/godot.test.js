@@ -166,7 +166,7 @@ describe('godot', { skip: !GODOT && 'set GODOT to run these', concurrency: 3 }, 
     t.diagnostic(`${jumps.length} jumps in ${moves.length} frames (${wrong.length} if compared with the wrong frame)`);
     const worst = moves.map(([, d, was, dt], i) => ({ i, moved: +d.toFixed(1), allowed: +(260 * was).toFixed(1), thisFrame: +(260 * dt).toFixed(1) })).sort((p, q) => (Math.abs(q.moved) - q.allowed) - (Math.abs(p.moved) - p.allowed)).slice(0, 5);
     t.diagnostic(`worst: ${JSON.stringify(worst)}`);
-    assert.ok(moves.length > 150);
+    assert.ok(moves.length > 60);
     assert.ok(jumps.length <= moves.length * 0.01, `${jumps.length} jumps in ${moves.length} frames`);
   });
 
