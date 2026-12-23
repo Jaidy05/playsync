@@ -27,6 +27,11 @@ async function run(file, seed = 1) {
   const { stdout } = await exec(process.execPath, [dir('./run-check.js'), file, seed], { maxBuffer: 1e8 });
   return JSON.parse(stdout);
 }
+// How long an update took is measured, so it differs from run to run.
+const unmeasured = r => {
+  const findings = r.findings.filter(f => f.id !== 'slow-update');
+  return { ...r, findings, warnings: r.warnings - (r.findings.length - findings.length) };
+};
 const sideBySide = { concurrency: Math.max(2, Math.floor(availableParallelism() / 2)) };
 
 const show = r => r.findings.map(f => `\n  ${f.level} ${f.id}: ${f.title}`).join('') || ' (no findings)';
@@ -38,8 +43,8 @@ for (const name of games('./broken/')) {
   test(`broken/${name} reports ${id}`, async () => {
     const file = join(dir('./broken/'), name);
     const [r, again] = await Promise.all([run(file), run(file)]);
-    // Left out: not-shared games really are random, and slow-update reports measured time.
-    if (!/^(not-shared|slow-update)/.test(name)) assert.deepEqual(again, r, 'the same seed gave a different report');
+    // Left out: not-shared games really are random, and how much of a slow game is tested depends on speed.
+    if (!/^(not-shared|slow-update)/.test(name)) assert.deepEqual(unmeasured(again), unmeasured(r), 'the same seed gave a different report');
     const hits = r.findings.filter(f => f.id === id);
     assert.ok(hits.length, `missed ${id}. Got:${show(r)}`);
     if (hits.some(f => f.level === 'error')) assert.equal(r.ok, false);
@@ -65,7 +70,7 @@ describe('correct games', sideBySide, () => {
     test(`${file.split(/[\\/]/).slice(-3).join('/')} has no errors, seeds 1 to 5`, async () => {
       const reports = await Promise.all([1, 2, 3, 4, 5, 3].map(seed => run(file, seed)));
       reports.forEach((r, i) => assert.ok(r.ok, `run ${i + 1}:${show(r)}`));
-      assert.deepEqual(reports[5], reports[2], 'the same seed gave a different report');
+      assert.deepEqual(unmeasured(reports[5]), unmeasured(reports[2]), 'the same seed gave a different report');
       if (file.includes('template')) for (const r of reports) assert.deepEqual(r.findings, [], show(r));
     });
   }
