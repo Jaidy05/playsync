@@ -16,6 +16,6 @@ engineSuite('unity', !DOTNET && 'set DOTNET to run these', () => {
   const out = here('./unity/out');
   const r = spawnSync(DOTNET, ['build', here('./unity/Player.csproj'), '-c', 'Release', '-o', out, '-v', 'q', '--nologo'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  copyFileSync(here(`../engines/godot/addons/playsync/bin/${os}.${cpu}.${ext}`), join(out, `${prefix}playsync.${ext}`));
+  copyFileSync(here(`../engines/godot/addons/playsync/bin/${os}.${cpu}.${ext}`), join(out, `${prefix}playsync_core.${ext}`));
   return options => spawn(DOTNET, [join(out, 'Player.dll'), ...Object.entries(options).map(([k, v]) => `--${k}=${v}`)]);
 });

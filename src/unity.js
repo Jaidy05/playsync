@@ -4,10 +4,10 @@ import { cpSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs
 import { join } from 'node:path';
 
 const PLUGINS = [
-  { from: 'windows.x86_64.dll', to: 'windows-x64/playsync.dll', os: 'Windows', target: 'Win64', cpu: 'x86_64' },
-  { from: 'linux.x86_64.so', to: 'linux-x64/libplaysync.so', os: 'Linux', target: 'Linux64', cpu: 'x86_64' },
-  { from: 'macos.x86_64.dylib', to: 'macos-x64/libplaysync.dylib', os: 'OSX', target: 'OSXUniversal', cpu: 'x86_64' },
-  { from: 'macos.arm64.dylib', to: 'macos-arm64/libplaysync.dylib', os: 'OSX', target: 'OSXUniversal', cpu: 'ARM64' },
+  { from: 'windows.x86_64.dll', to: 'windows-x64/playsync_core.dll', os: 'Windows', target: 'Win64', cpu: 'x86_64' },
+  { from: 'linux.x86_64.so', to: 'linux-x64/libplaysync_core.so', os: 'Linux', target: 'Linux64', cpu: 'x86_64' },
+  { from: 'macos.x86_64.dylib', to: 'macos-x64/libplaysync_core.dylib', os: 'OSX', target: 'OSXUniversal', cpu: 'x86_64' },
+  { from: 'macos.arm64.dylib', to: 'macos-arm64/libplaysync_core.dylib', os: 'OSX', target: 'OSXUniversal', cpu: 'ARM64' },
 ];
 
 // Unity keeps a .meta file next to every file. The id must never change, or

@@ -10,9 +10,12 @@ namespace Playsync
     /// </summary>
     internal sealed class Core : IDisposable
     {
-        [DllImport("playsync")] private static extern IntPtr playsync_new();
-        [DllImport("playsync")] private static extern void playsync_free(IntPtr core);
-        [DllImport("playsync")] private static extern IntPtr playsync_call(IntPtr core, byte[] function, byte[] argument);
+        [DllImport(Plugin)] private static extern IntPtr playsync_new();
+        [DllImport(Plugin)] private static extern void playsync_free(IntPtr core);
+        [DllImport(Plugin)] private static extern IntPtr playsync_call(IntPtr core, byte[] function, byte[] argument);
+
+        // Not "playsync": on Windows that is the same file name as our own Playsync.dll.
+        private const string Plugin = "playsync_core";
 
         private IntPtr _core;
 

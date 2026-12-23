@@ -31,3 +31,10 @@ test('playsync unity adds a package, and leaves your files alone', t => {
   for (const f of ['Assets/CoinDash.cs', 'Server/public/game.js', 'AGENTS.md']) assert.equal(readFileSync(join(dir, f), 'utf8'), 'mine');
   assert.equal(readFileSync(join(pack, 'Runtime/PlaysyncNet.cs.meta'), 'utf8'), before);
 });
+
+test('the plugin is not named like our own code, which Windows would mix up', () => {
+  const read = f => readFileSync(new URL(`../engines/unity/com.playsync.client/Runtime/${f}`, import.meta.url), 'utf8');
+  const plugin = read('Core.cs').match(/Plugin = "(\w+)"/)[1];
+  assert.notEqual(plugin.toLowerCase(), JSON.parse(read('Playsync.asmdef')).name.toLowerCase());
+  assert.match(readFileSync(new URL('../src/unity.js', import.meta.url), 'utf8'), new RegExp(`/${plugin}\\.dll`));
+});
