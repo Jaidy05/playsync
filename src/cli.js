@@ -11,7 +11,7 @@ const HELP = `playsync: multiplayer for AI-built games
   playsync new <folder>        make a small working multiplayer game
   playsync init                add AI instructions (AGENTS.md) to this project
   playsync godot [folder]      add multiplayer to a Godot project, or make a new one
-  playsync unity [folder]      add multiplayer to a Unity project (early version)
+  playsync unity [folder]      add multiplayer to a Unity project
   playsync check [game.js]     play it with bots on bad internet and list the bugs
   playsync dev [game.js]       run it, with a /playtest page and live reload
   playsync share [game.js]     get a free temporary link so friends anywhere can test it
@@ -83,7 +83,7 @@ function engineProject(dir, folder, engine, guide, done) {
   console.log(`${done}${had ? `. Your ${folder} folder was left as it is` : ''}. Next, in ${relative('.', server) || server}:\n  npm install github:Jaidy05/playsync\n  npm run check\n  npm run dev\nThen open the project in ${engine} and press Play. The guide is ${guide}.`);
 }
 
-if (!command || flags.help) { console.log(HELP); process.exit(command || flags.help ? 0 : 2); }
+if (!command || command === 'help' || flags.help) { console.log(HELP); process.exit(command || flags.help ? 0 : 2); }
 
 if (command === 'check') {
   const file = findGame();

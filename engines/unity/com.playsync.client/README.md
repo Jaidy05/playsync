@@ -2,7 +2,7 @@
 
 For Unity 2021.3 or later, C#. Instructions for people and for AI coding assistants. Read `AGENTS.md` first: it explains how to write the rules.
 
-**Status: early.** The networking code is tested automatically, including on slow connections. The component and the example have not been run inside the Unity editor yet.
+**Tested** in the Unity 6000.7 editor and in a Windows build. Not tried yet: older Unity versions, Mac and Linux builds, IL2CPP, and phones.
 
 ## How it fits together
 
@@ -21,9 +21,11 @@ npx playsync dev         # start the server, then press Play in Unity
 
 To see the example, create an empty GameObject, drag `Assets/CoinDash.cs` onto it and press Play. `npx playsync join "<invite link>"` adds a computer player, and the invite link opens a browser player.
 
+`Server/public/index.html` is an example browser version of the example rules. Friends who open an invite link see it, so when you change the rules, redraw it to match (see `AGENTS.md`).
+
 ## Use it
 
-Add the **Playsync Net** component to a GameObject. It joins when the scene starts. Next to it:
+Add the **Playsync Net** component to a GameObject. It joins when the scene starts. Its settings: **Server** (`http://localhost:3000`, where `playsync dev` runs), **Room** (empty for a new one), **Player Name**, **Join On Start**, and **Instant** (controls answer at once). Next to it:
 
 ```csharp
 using Playsync;
@@ -39,7 +41,7 @@ public class Game : MonoBehaviour
 
     void Start()
     {
-        net = GetComponent<PlaysyncNet>();
+        net = GetComponent<PlaysyncNet>();                         // connect events in Awake or Start, or you may miss Joined
         net.Client.Joined += me => Debug.Log("I am " + me + " in room " + net.Client.Room);
         net.Client.Event += (name, data) => { };                   // ctx.emit(): sounds, effects
     }
@@ -78,7 +80,7 @@ public class Game : MonoBehaviour
 
 ## Good to know
 
-- New Unity projects use the Input System, as above. There, the old `Input.GetAxisRaw` throws an error. Older projects may have only the old one: `Assets/CoinDash.cs` shows how to support both.
+- Unity has two input systems, and a project may have only one. The code above is for the new one (most Unity 6 templates). If `UnityEngine.InputSystem` is not found, use `Input.GetAxisRaw("Horizontal")` and `Input.GetMouseButtonDown(0)`; if those throw an error, use the new one. `Assets/CoinDash.cs` supports both.
 - **Everything bright pink?** That is a missing material, not playsync. Shapes made in code with `CreatePrimitive` need a material from your project, or `new Material(Shader.Find("Sprites/Default"))`.
 - State is JSON (Newtonsoft `JObject`): read it with `(float)p["x"]`, `(int)p["score"]`, `(string)p["name"]`.
 - For a countdown, keep the seconds left in the state.
