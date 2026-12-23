@@ -16,7 +16,7 @@ jobs:
         include:
           - { os: ubuntu-latest, version: 4.8, zip: Godot_v4.8-stable_linux.x86_64.zip, run: Godot_v4.8-stable_linux.x86_64 }
           - { os: ubuntu-latest, version: 4.4, zip: Godot_v4.4-stable_linux.x86_64.zip, run: Godot_v4.4-stable_linux.x86_64 }
-          - { os: macos-latest, version: 4.8, zip: Godot_v4.8-stable_macos.universal.zip, run: Godot.app/Contents/MacOS/Godot }
+          - { os: macos-latest, version: 4.8, zip: Godot_v4.8-stable_macos.arm64.zip, run: Godot.app/Contents/MacOS/Godot }
     name: Godot ${{ matrix.version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: curl -sSLf -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/${{ matrix.version }}-stable/${{ matrix.zip }} && unzip -q /tmp/godot.zip -d /tmp/godot
+      - run: curl -sSLf --retry 5 --retry-all-errors -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/${{ matrix.version }}-stable/${{ matrix.zip }} && unzip -q /tmp/godot.zip -d /tmp/godot
       - run: node --test --test-reporter=spec test/godot.test.js
         env:
           GODOT: /tmp/godot/${{ matrix.run }}
