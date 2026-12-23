@@ -7,12 +7,13 @@ export const MAX_ACTIONS_PER_FRAME = 8;
 const NEVER = -1;
 
 export class Room {
-  constructor(def, { code = 'ROOM', seed, makeToken, hooks = {}, build = null, rules = null, core = null }) {
+  constructor(def, { code = 'ROOM', seed, makeToken, hooks = {}, build = null, rules = null, core = null, share = null }) {
     this.game = prepareGame(def);
     this.code = code;
     this.build = build;
     this.rules = rules;
     this.core = core;
+    this.share = share;
     this.makeToken = makeToken;
     this.slots = new Map();
     this.nextId = 1;
@@ -53,6 +54,7 @@ export class Room {
       t: 'hi', you: slot.id, room: this.code, token: slot.token, resumed, received: slot.received,
       seed: this.game.secretRandom ? null : this.sim.seed, build: this.build,
       game: info ? this.describe() : undefined,
+      share: info && this.share?.() || undefined,
       rules: this.game.predict && this.rules && wantsRules ? { ...this.rules, core: wantsRules === 'web' ? this.core : undefined } : undefined,
     }));
     this.sendSnapshot(slot);

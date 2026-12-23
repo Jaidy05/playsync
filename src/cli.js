@@ -11,6 +11,7 @@ const HELP = `playsync: multiplayer for AI-built games
   playsync new <folder>        make a small working multiplayer game
   playsync init                add AI instructions (AGENTS.md) to this project
   playsync godot [folder]      add multiplayer to a Godot project, or make a new one
+  playsync unity [folder]      add multiplayer to a Unity project (early version)
   playsync check [game.js]     play it with bots on bad internet and list the bugs
   playsync dev [game.js]       run it, with a /playtest page and live reload
   playsync share [game.js]     get a free temporary link so friends anywhere can test it
@@ -69,6 +70,17 @@ function makeGame(dir) {
     scripts: { dev: 'playsync dev', check: 'playsync check', start: 'playsync start' },
     dependencies: {},
   }, null, 2)}\n`);
+}
+
+/** The part every engine shares: a server folder with the rules, and a note for AI assistants. */
+function engineProject(dir, folder, engine, guide, done) {
+  const server = join(dir, folder), had = existsSync(server);
+  if (!had) { makeGame(server); if (engine === 'Godot') writeFileSync(join(server, '.gdignore'), ''); } // Godot should not look in there
+  if (!existsSync(join(dir, 'AGENTS.md'))) {
+    writeFileSync(join(dir, 'AGENTS.md'), `This is a multiplayer ${engine} game. Before changing it, read \`${folder}/AGENTS.md\` (the rules) and \`${guide}\` (the ${engine} side).\n`);
+    pointers(dir, 'AGENTS.md');
+  } else console.log(`AGENTS.md is already here, so I left it alone. Tell your AI to read ${guide}.`);
+  console.log(`${done}${had ? `. Your ${folder} folder was left as it is` : ''}. Next, in ${relative('.', server) || server}:\n  npm install github:Jaidy05/playsync\n  npm run check\n  npm run dev\nThen open the project in ${engine} and press Play. The guide is ${guide}.`);
 }
 
 if (!command || flags.help) { console.log(HELP); process.exit(command || flags.help ? 0 : 2); }
@@ -195,13 +207,15 @@ and the link is new each time. For playtests only: Cloudflare does not promise i
     catch (e) { if (['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) quit('Could not replace the plugin. Close Godot, then run this again.'); throw e; }
   }
   else { cpSync(from, dir, { recursive: true, filter: f => !/[\\/](\.godot|\.gitignore)$/.test(f) }); writeFileSync(join(dir, '.gitignore'), '.godot/\nnode_modules/\n'); }
-  const server = join(dir, 'server'), had = existsSync(server);
-  if (!had) { makeGame(server); writeFileSync(join(server, '.gdignore'), ''); } // Godot should not look in there
-  if (!existsSync(join(dir, 'AGENTS.md'))) {
-    writeFileSync(join(dir, 'AGENTS.md'), 'This is a multiplayer Godot game. Before changing it, read `server/AGENTS.md` (the rules) and `addons/playsync/README.md` (the Godot side).\n');
-    pointers(dir, 'AGENTS.md');
-  } else console.log('AGENTS.md is already here, so I left it alone. Tell your AI to read addons/playsync/README.md.');
-  console.log(`${mine ? 'Added playsync to your project' : `Made ${target}`}${had ? '. Your server folder was left as it is' : ''}. Next, in ${relative('.', server) || server}:\n  npm install github:Jaidy05/playsync\n  npm run check\n  npm run dev\nThen open the project in Godot and press Play. The guide is addons/playsync/README.md.`);
+  engineProject(dir, 'server', 'Godot', 'addons/playsync/README.md', mine ? 'Added playsync to your project' : `Made ${target}`);
+} else if (command === 'unity') {
+  const dir = resolve(target || '.');
+  if (!existsSync(join(dir, 'Assets')) || !existsSync(join(dir, 'Packages'))) quit(`${dir} is not a Unity project. Make one in Unity Hub first, then run this in its folder.`);
+  const { addUnityPackage } = await import('./unity.js');
+  try { addUnityPackage(join(PKG, 'engines'), dir); }
+  catch (e) { if (['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) quit('Could not replace the plugin. Close Unity, then run this again.'); throw e; }
+  if (!existsSync(join(dir, 'Server'))) cpSync(join(PKG, 'engines', 'unity', 'example', 'CoinDash.cs'), join(dir, 'Assets', 'CoinDash.cs'), { force: false });
+  engineProject(dir, 'Server', 'Unity', 'Packages/com.playsync.client/README.md', 'Added playsync to your project');
 } else if (command === 'init') {
   const text = readFileSync(join(PKG, 'AGENTS.md'), 'utf8');
   const file = existsSync('AGENTS.md') ? 'PLAYSYNC.md' : 'AGENTS.md';

@@ -4,6 +4,8 @@ import { Session } from 'node:inspector';
 import { pathToFileURL } from 'node:url';
 
 const TRIVIAL = /^[\s{}()[\];,]*$|^\s*(\/\/|\/?\*|else\s*\{?\s*$|break;|continue;|return( \{\})?;)/;
+// `|| 1` in case of zero is a safety net, not a rule that needs testing.
+const FALLBACK = /^\s*(\|\||\?\?)\s*(-?[\d.]+|null|''|""|\[\]|\{\})[\s;,)]*$/;
 
 export function startCoverage(file) {
   const session = new Session();
@@ -33,7 +35,7 @@ export function startCoverage(file) {
       let skipped = '';
       for (let c = first; c < at + text.length; c++) if (!ran[c]) skipped += source[c];
       at += text.length + 1;
-      if (skipped.trim().length < 4 || TRIVIAL.test(skipped) || TRIVIAL.test(text) || /^\W*ctx\.reject\(/.test(skipped)) return;
+      if (skipped.trim().length < 4 || TRIVIAL.test(skipped) || FALLBACK.test(skipped) || TRIVIAL.test(text) || /^\W*ctx\.reject\(/.test(skipped)) return;
       const last = missed.at(-1);
       if (last && i + 1 - last.to <= 2) last.to = i + 1;
       else missed.push({ from: i + 1, to: i + 1, code: text.trim().slice(0, 70) });

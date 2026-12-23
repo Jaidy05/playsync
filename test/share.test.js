@@ -31,7 +31,7 @@ test('invites use the public link while sharing, and reveal nothing otherwise', 
   const s = await startServer({ gameFile: fileURLToPath(new URL('../template/public/game.js', import.meta.url)), port: 0, host: '127.0.0.1' });
   t.after(() => s.close());
   const ask = () => fetch(`http://127.0.0.1:${s.port}/playsync/local`);
-  assert.equal((await ask()).status, 404);
+  assert.deepEqual(await (await ask()).json(), {});
   s.publicUrl = 'https://x.trycloudflare.com';
   assert.deepEqual(await (await ask()).json(), { url: 'https://x.trycloudflare.com' });
 });

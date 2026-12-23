@@ -837,7 +837,7 @@ export function formatReport(r) {
   }
   if (r.untestedLines?.length) {
     const l = r.untestedLines;
-    out.push('NOTE These lines never ran, so they are not tested. If they matter, make bot() reach them:');
+    out.push('NOTE These lines never ran, or only in part, so they are not fully tested. If they matter, make bot() reach them:');
     for (const x of l.slice(0, 8)) out.push(`  ${x.from === x.to ? `line ${x.from}` : `lines ${x.from}-${x.to}`}: ${x.code}`);
     if (l.length > 8) out.push(`  and ${l.length - 8} more places`);
     out.push('');

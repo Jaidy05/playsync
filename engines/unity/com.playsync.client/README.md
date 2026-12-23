@@ -1,0 +1,87 @@
+# playsync for Unity
+
+For Unity 2021.3 or later, C#. Instructions for people and for AI coding assistants. Read `AGENTS.md` first: it explains how to write the rules.
+
+**Status: early.** The networking code is tested automatically, including on slow connections. The component and the example have not been run inside the Unity editor yet.
+
+## How it fits together
+
+- **The rules** (movement, hits, scores, rounds) are in `Server/public/game.js`. They run on the server, in JavaScript.
+- **Unity draws** the result and sends the player's controls. Graphics, sound, animation, camera and menus are normal Unity.
+- Do not decide anything in Unity, and do not use Netcode, Mirror, or a Rigidbody to move things that other players see. The server does not run Unity, so walls and hits must be worked out in `game.js`.
+
+## Run it
+
+```
+cd Server
+npm install github:Jaidy05/playsync
+npx playsync check       # test the rules. Do this until it says PASSED
+npx playsync dev         # start the server, then press Play in Unity
+```
+
+To see the example, create an empty GameObject, drag `Assets/CoinDash.cs` onto it and press Play. `npx playsync join "<invite link>"` adds a computer player, and the invite link opens a browser player.
+
+## Use it
+
+Add the **Playsync Net** component to a GameObject. It joins when the scene starts. Next to it:
+
+```csharp
+using Playsync;
+using UnityEngine;
+
+[RequireComponent(typeof(PlaysyncNet))]
+public class Game : MonoBehaviour
+{
+    public GameObject playerPrefab;
+    public Transform players;
+    PlaysyncNet net;
+
+    void Start()
+    {
+        net = GetComponent<PlaysyncNet>();
+        net.Client.Joined += me => Debug.Log("I am " + me + " in room " + net.Client.Room);
+        net.Client.Event += (name, data) => { };                   // ctx.emit(): sounds, effects
+    }
+
+    void Update()
+    {
+        net.SetInput(new { x = Input.GetAxisRaw("Horizontal") });  // controls that are held
+        if (Input.GetButtonDown("Fire1"))
+            net.Act("shoot", new { angle = 1.5f });                // moves that happen once
+
+        var state = net.View;                                      // draw only this
+        if (state == null) return;                                 // not joined yet
+        net.MatchObjects(players, state["players"], playerPrefab, (body, p, id) =>
+            body.transform.position = new Vector3((float)p["x"], (float)p["y"], 0));
+    }
+}
+```
+
+| On `PlaysyncNet` | |
+|---|---|
+| `Join(address, room)` | For a menu: untick **Join On Start** first. An empty room makes a new one, `"quick"` matches strangers. An invite link includes its room |
+| `View` | The state to draw this frame, with smooth movement |
+| `State` | What the server last confirmed, for scores, menus and turns. Never change it |
+| `SetInput(new {...})`, `Act(name, payload)` | The names come from `input` and `actions` in `game.js` |
+| `MatchObjects(parent, things, prefab, draw)` | Keeps one copy of a prefab per player, bullet, enemy... |
+| `Me`, `ShareUrl` | Your player id, and the invite link |
+
+| On `net.Client` | |
+|---|---|
+| `Joined(me)`, `Changed(state)`, `Event(name, data)` | |
+| `Rejected(action, reason)`, `Failed(message)`, `Disconnected()`, `Reconnected()` | |
+| `Room`, `Players`, `Connected`, `IsInstant`, `Leave()` | |
+| `Info` | Facts about the game: `name`, `tickRate`, `input`, `actions`, `maxPlayers` |
+
+## Good to know
+
+- State is JSON (Newtonsoft `JObject`): read it with `(float)p["x"]`, `(int)p["score"]`, `(string)p["name"]`.
+- For a countdown, keep the seconds left in the state.
+- Rotation is smoothed if the field is called `angle` or `rotation`, in radians. Unity uses degrees: multiply by `Mathf.Rad2Deg`.
+- Always show the room code or a "Copy invite" button (`GUIUtility.systemCopyBuffer = net.ShareUrl`).
+- **Controls answer at once** on Windows, Mac and Linux, because the plugin also runs the rules on the player's device. On phones, and in games with `secret` or `view`, the game still works but your own character answers after about a tenth of a second plus the ping. `net.Client.IsInstant` tells you which.
+- Unity **web builds are not supported yet**. Give web players the browser version instead.
+- Shooters: set `lagCompensation: true` in the rules, use `ctx.seenBy()` as `AGENTS.md` explains, and aim using what `View` shows.
+- To update playsync, close Unity, then run `npx playsync unity` in the project again.
+- Before you build the game, set **Server** to where your server is online. `npx playsync share` gives a temporary address for playtests.
+- iOS and Android refuse plain `http://` addresses in builds by default: use an `https://` one. For IL2CPP builds keep Managed Stripping Level at Minimal, or `new { ... }` arrives empty.

@@ -52,6 +52,13 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
   const rooms = new Map();
   const seen = new Map();
 
+  // "localhost" means something else on a friend's device, so invite links need this.
+  const shareAddress = () => {
+    if (self.publicUrl) return self.publicUrl;
+    const address = dev && localAddress();
+    return address ? `http://${address}:${http.address().port}` : null;
+  };
+
   function reportError(where, err) {
     // One noisy bug can fire 30 times a second, so count repeats instead.
     const key = `${where}:${err.message}`;
@@ -64,7 +71,7 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
     let room = rooms.get(code);
     if (!room) {
       if (rooms.size >= maxRooms) return null;
-      room = new Room(def, { code, seed: token(), makeToken: token, build, rules, core, hooks: { error: reportError } });
+      room = new Room(def, { code, seed: token(), makeToken: token, build, rules, core, share: shareAddress, hooks: { error: reportError } });
       Object.assign(room, { quick, due: performance.now(), emptySince: Date.now() });
       rooms.set(code, room);
     }
@@ -98,8 +105,8 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
       if (req.method !== 'GET' && req.method !== 'HEAD') return reply(405, 'text/plain', 'Method not allowed');
       let path;
       try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return reply(400, 'text/plain', 'Bad address'); }
-      if (path === '/playsync/local' && (dev || self.publicUrl)) {
-        return reply(200, TYPES['.json'], JSON.stringify(self.publicUrl ? { url: self.publicUrl } : { address: localAddress() }));
+      if (path === '/playsync/local') {
+        return reply(200, TYPES['.json'], JSON.stringify(self.publicUrl ? { url: self.publicUrl } : dev ? { address: localAddress() } : {}));
       }
       if (path === '/healthz') return reply(200, 'text/plain', 'ok');
       if (path === '/playtest' && dev) return reply(200, TYPES['.html'], await readFile(join(HERE, 'playtest.html')));

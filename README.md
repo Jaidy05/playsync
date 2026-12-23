@@ -38,6 +38,7 @@ Then tell your AI: **"Read AGENTS.md, then make this game multiplayer."**
 | | |
 |---|---|
 | `playsync new my-game` | A small working game to start from |
+| `playsync unity` | Add multiplayer to a Unity project. Early version ([guide](engines/unity/com.playsync.client/README.md)) |
 | `playsync godot` | Add multiplayer to a Godot 4 project, or make a new one ([guide](engines/godot/addons/playsync/README.md)) |
 | `playsync check` | Find multiplayer bugs. Takes seconds, exits 1 on errors, `--json` for tools |
 | `playsync dev` | Run it. `/playtest` shows up to 4 players side by side with adjustable lag and bots |
@@ -50,7 +51,7 @@ The server runs the rules and has the final say. Each player's device runs the s
 
 ## Limits
 
-- The rules are always JavaScript. Browser and Godot 4 games are supported (instant controls in Godot need Windows, Mac or Linux). Not Unity, Unreal or Roblox so far.
+- The rules are always JavaScript. Browser and Godot 4 games are supported (instant controls in Godot need Windows, Mac, Linux or a web export). Unity is an early version, not yet tried inside the Unity editor. Not Unreal or Roblox so far.
 - Rooms of up to roughly 16 players. It is not for MMOs.
 - One server process. Rooms live in memory and end if it restarts. No accounts or saved progress.
 - `check` tests the rules, not the page. A pass does not mean the game looks right or is fun.

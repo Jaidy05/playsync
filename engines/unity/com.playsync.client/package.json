@@ -1,0 +1,10 @@
+{
+  "name": "com.playsync.client",
+  "version": "0.1.0",
+  "displayName": "playsync",
+  "description": "Connects a Unity game to a playsync server: rooms, syncing, smooth movement and instant controls.",
+  "unity": "2021.3",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  }
+}

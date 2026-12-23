@@ -1,5 +1,5 @@
 extends Node2D
-## Coin Dash, drawn by Godot. The rules are in server/game.js and run on the
+## Coin Dash, drawn by Godot. The rules are in server/public/game.js and run on the
 ## server. This script only sends controls and draws what comes back.
 
 const PlayerScript := preload("res://player.gd")

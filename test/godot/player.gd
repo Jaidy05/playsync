@@ -20,7 +20,7 @@ func _initialize() -> void:
 		opts[parts[0]] = parts[1]
 	root.add_child(net)
 	net.instant = opts.get("instant", "1") == "1"
-	net.joined.connect(func(me: String) -> void: say("joined", { me = me, room = net.room, info = net.info, instant = net.is_instant }))
+	net.joined.connect(func(me: String) -> void: say("joined", { url = net.share_url, me = me, room = net.room, info = net.info, instant = net.is_instant }))
 	net.changed.connect(func(state: Dictionary) -> void: say("state", { tick = net._tick, state = state, players = net.players }))
 	net.event.connect(func(n: String, d: Variant) -> void: say("event", [n, d]))
 	net.rejected.connect(func(a: String, r: String) -> void: say("rejected", [a, r]))

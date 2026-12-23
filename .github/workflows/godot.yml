@@ -2,7 +2,7 @@ name: Godot
 on:
   workflow_dispatch:
   push:
-    paths: ['engines/godot/**', 'core/**', 'test/godot**', 'src/client-core.js', 'src/game.js', 'src/room.js', 'src/rules.js', '.github/workflows/godot.yml']
+    paths: ['engines/godot/**', 'core/**', 'test/godot**', 'test/engine**', 'src/client-core.js', 'src/game.js', 'src/room.js', 'src/rules.js', '.github/workflows/godot.yml']
 permissions:
   contents: read
 concurrency:

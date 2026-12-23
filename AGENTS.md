@@ -18,7 +18,9 @@ npx playsync start           # for real players. Uses the PORT variable
 
 Files: `public/game.js` (rules) and `public/index.html` (screen and controls). Everything in `public/` is visible to players.
 
-**Making a Godot game?** Run `npx playsync godot` in the project's folder, then read `addons/playsync/README.md`. The rules below are the same; the part about the page is replaced by that guide.
+**Making a Godot game?** Run `npx playsync godot` in the project's folder, or `npx playsync godot my-game` for a new one, then read `addons/playsync/README.md`. The rules below are the same; the part about the page is replaced by that guide.
+
+**Making a Unity game?** Run `npx playsync unity` in the project's folder, then read `Packages/com.playsync.client/README.md`.
 
 ## The rules file
 

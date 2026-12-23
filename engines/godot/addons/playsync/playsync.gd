@@ -158,7 +158,6 @@ func join(address: String, room_code := "", player_name := "") -> void:
 	_active = true
 	_tries = 0
 	_open()
-	_find_share_address()
 
 
 ## Leave for good. Losing the connection by accident keeps your seat instead.
@@ -374,6 +373,9 @@ func _receive(text: String) -> void:
 			room = m.room
 			_token = m.token
 			info = m.game
+			# "localhost" means something else on a friend's device.
+			if m.get("share") and (_server.contains("//localhost") or _server.contains("//127.")):
+				_share_server = m.share
 			_doc = null
 			_snapshots.clear()
 			_view_tick = -1.0
@@ -660,27 +662,3 @@ static func _plain(v: Variant) -> Variant:
 
 static func _now() -> float:
 	return Time.get_ticks_usec() / 1e6
-
-
-# While testing, "localhost" means something else on a friend's device, so ask
-# the server for this computer's address on the network, or its public link.
-func _find_share_address() -> void:
-	if not is_inside_tree() or not (_server.contains("//localhost") or _server.contains("//127.")):
-		return
-	var asked := _server
-	var request := HTTPRequest.new()
-	request.timeout = 5.0
-	add_child(request)
-	request.request_completed.connect(func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-		request.queue_free()
-		if result != HTTPRequest.RESULT_SUCCESS or code != 200 or asked != _server:
-			return
-		var answer: Variant = JSON.parse_string(body.get_string_from_utf8())
-		if not answer is Dictionary:
-			return
-		if answer.get("url"):
-			_share_server = answer.url
-		elif answer.get("address"):
-			_share_server = "http://%s:%s" % [answer.address, asked.get_slice(":", 2)])
-	if request.request(_server + "/playsync/local") != OK:
-		request.queue_free()

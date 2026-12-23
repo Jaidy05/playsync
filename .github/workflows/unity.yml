@@ -1,0 +1,31 @@
+name: Unity
+on:
+  workflow_dispatch:
+  push:
+    paths: ['engines/unity/**', 'core/**', 'test/unity**', 'test/engine**', 'src/client-core.js', 'src/game.js', 'src/room.js', 'src/rules.js', 'src/server.js', '.github/workflows/unity.yml']
+permissions:
+  contents: read
+concurrency:
+  group: unity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: Unity connector on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: npm ci
+      - run: node --test --test-reporter=spec test/unity.test.js
+        env:
+          DOTNET: dotnet
