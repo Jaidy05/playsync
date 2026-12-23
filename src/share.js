@@ -70,7 +70,7 @@ export async function openTunnel(port, { command, args = [], reachable = untilRe
   if (!url || !(await reachable(url, () => over))) {
     close();
     const why = output.split('\n').filter(l => / ERR /.test(l)).at(-1);
-    throw new Error(`Could not open a public link.${why ? ` Cloudflare said: ${why.replace(/^\S+ ERR /, '')}` : ' Check your internet connection and try again.'}`);
+    throw new Error(`Could not open a public link.${why ? ` Cloudflare said: ${why.replace(/^\S+ ERR /, '')}` : url ? ' Cloudflare made one, but it did not start working. That is usually a problem on their side: wait a few minutes and try again. Friends on your Wi-Fi can still join with "playsync dev".' : ' Check your internet connection and try again.'}`);
   }
   open = true;
   return { url, close, pid: child.pid };
