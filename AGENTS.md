@@ -9,7 +9,7 @@ Instructions for any AI coding assistant. Read all of this before writing code.
 ## Setup
 
 ```
-npm install github:Jaidy05/playsync   # or the path to a folder or .tgz file you were given
+npm install playsync   # or the path to a folder or .tgz file you were given
 npx playsync new my-game     # new game, in a new folder. For an existing game, just add public/game.js
 npx playsync check           # test the rules (add --json for structured output)
 npx playsync dev             # run it. /playtest shows several players side by side, with adjustable lag

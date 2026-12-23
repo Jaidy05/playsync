@@ -14,7 +14,7 @@ For Unity 2021.3 or later, C#. Instructions for people and for AI coding assista
 
 ```
 cd Server
-npm install github:Jaidy05/playsync
+npm install playsync
 npx playsync check       # test the rules. Do this until it says PASSED
 npx playsync dev         # start the server, then press Play in Unity
 ```

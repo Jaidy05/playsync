@@ -12,7 +12,7 @@ For Godot 4, GDScript. Instructions for people and for AI coding assistants. Rea
 
 ```
 cd server
-npm install github:Jaidy05/playsync
+npm install playsync
 npx playsync check       # test the rules. Do this until it says PASSED
 npx playsync dev         # start the server, then press Play in Godot
 ```

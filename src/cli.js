@@ -83,7 +83,7 @@ function engineProject(dir, folder, engine, guide, done) {
     writeFileSync(join(dir, 'AGENTS.md'), `This is a multiplayer ${engine} game. Before changing it, read \`${folder}/AGENTS.md\` (the rules) and \`${guide}\` (the ${engine} side).\n`);
     pointers(dir, 'AGENTS.md');
   } else console.log(`AGENTS.md is already here, so I left it alone. Tell your AI to read ${guide}.`);
-  console.log(`${done}${had ? `. Your ${folder} folder was left as it is` : ''}. Next, in ${relative('.', server) || server}:\n  npm install github:Jaidy05/playsync\n  npm run check\n  npm run dev\nThen open the project in ${engine} and press Play. The guide is ${guide}.`);
+  console.log(`${done}${had ? `. Your ${folder} folder was left as it is` : ''}. Next, in ${relative('.', server) || server}:\n  npm install playsync\n  npm run check\n  npm run dev\nThen open the project in ${engine} and press Play. The guide is ${guide}.`);
 }
 
 if (!command || command === 'help' || flags.help) { console.log(HELP); process.exit(command || flags.help ? 0 : 2); }
@@ -205,7 +205,7 @@ and the link is new each time. For playtests only: Cloudflare does not promise i
 } else if (command === 'new') {
   if (!target) quit('Name a folder: playsync new my-game');
   makeGame(resolve(target));
-  console.log(`Made ${target}. Next, inside that folder:\n  npm install github:Jaidy05/playsync\n  npm run check\n  npm run dev`);
+  console.log(`Made ${target}. Next, inside that folder:\n  npm install playsync\n  npm run check\n  npm run dev`);
 } else if (command === 'godot') {
   const dir = resolve(target || '.'), from = join(PKG, 'engines', 'godot'), mine = existsSync(join(dir, 'project.godot'));
   if (!mine && existsSync(dir) && readdirSync(dir).length) quit(`There is no project.godot in ${dir}. Run this in your Godot project, or name a new folder: playsync godot my-game`);

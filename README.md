@@ -28,23 +28,23 @@ ERROR [waiting-for-ghost] state.turn still points to a player who left
 
 ## Start here
 
-playsync works with **browser games, Unity and Godot 4**. You need [Node.js](https://nodejs.org) 20 or later and [Git](https://git-scm.com). Run the commands in a terminal; the first one asks if it may download playsync.
+playsync works with **browser games, Unity and Godot 4**. You need [Node.js](https://nodejs.org) 20 or later. Run the commands in a terminal; the first one asks if it may download playsync.
 
 ### Browser game
 
 A new game, with a small working one to start from:
 
 ```
-npx github:Jaidy05/playsync new my-game
+npx playsync new my-game
 cd my-game
-npm install github:Jaidy05/playsync
+npm install playsync
 npx playsync dev
 ```
 
 A game you already have, in its folder:
 
 ```
-npm install github:Jaidy05/playsync
+npm install playsync
 npx playsync init
 ```
 
@@ -53,9 +53,9 @@ npx playsync init
 In your Unity project's folder, the one with `Assets` in it:
 
 ```
-npx github:Jaidy05/playsync unity
+npx playsync unity
 cd Server
-npm install github:Jaidy05/playsync
+npm install playsync
 npx playsync dev
 ```
 
@@ -66,9 +66,9 @@ Open the project in Unity, create an empty GameObject, drag `Assets/CoinDash.cs`
 In your Godot project's folder. For a new project, add a folder name: `godot my-game`, then `cd my-game/server`.
 
 ```
-npx github:Jaidy05/playsync godot
+npx playsync godot
 cd server
-npm install github:Jaidy05/playsync
+npm install playsync
 npx playsync dev
 ```
 
