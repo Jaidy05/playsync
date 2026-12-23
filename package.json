@@ -2,6 +2,18 @@
   "name": "playsync",
   "version": "0.1.0",
   "description": "Multiplayer for AI-built games: write one rules file, get rooms, netcode and an automatic multiplayer tester.",
+  "keywords": [
+    "multiplayer",
+    "netcode",
+    "game",
+    "gamedev",
+    "unity",
+    "godot",
+    "websocket",
+    "ai"
+  ],
+  "homepage": "https://github.com/Jaidy05/playsync#readme",
+  "bugs": "https://github.com/Jaidy05/playsync/issues",
   "type": "module",
   "license": "MIT",
   "bin": {

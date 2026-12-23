@@ -2,6 +2,10 @@
 
 **Multiplayer for AI-built games.** Your AI writes the game's rules in one file. playsync handles rooms, syncing, lag, reconnecting and cheating clients, then *plays the game with bots on bad internet* and tells the AI what is broken.
 
+![Stickmen, a tank and a helicopter fighting over a flag](https://raw.githubusercontent.com/Jaidy05/playsync/main/.github/stickfront.gif)
+
+*Stickfront, a Unity game built with playsync, running in a browser. Four players share this room; for the recording, the computer plays all of them.*
+
 **Early version (0.1).** It works and is tested, but expect some rough edges, and commands may still change.
 
 AI is good at single-player games because it can reason about one screen. Multiplayer bugs only appear with several people, real delay and someone's wifi dropping, which an AI cannot see. `playsync check` shows it.
