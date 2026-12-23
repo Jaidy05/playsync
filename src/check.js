@@ -161,7 +161,7 @@ class Match {
     this.ops = [];
     this.history = [];
     this.historyBytes = 0;
-    this.stats = { bytesDown: 0, bytesUp: 0, tickMs: 0, ticks: 0, snapshots: 0, wrong: 0, wrongPaths: new Map(), accepted: 0, lastAccepted: 0 };
+    this.stats = { bytesDown: 0, bytesUp: 0, tickMs: 0, tickTimes: [], ticks: 0, snapshots: 0, wrong: 0, wrongPaths: new Map(), accepted: 0, lastAccepted: 0 };
     this.sizes = [];
     let tokens = 0;
     const { game } = checker;
@@ -195,7 +195,9 @@ class Match {
   serverTick() {
     const t = this.checker.realNow();
     this.room.tick();
-    this.stats.tickMs += this.checker.realNow() - t;
+    const took = this.checker.realNow() - t;
+    this.stats.tickMs += took;
+    this.stats.tickTimes.push(took);
     this.stats.ticks++;
     const { state, tick } = this.room.sim;
     for (const [name, rule] of Object.entries(this.checker.game.invariants || {})) {
@@ -501,7 +503,12 @@ class Checker {
       if (main?.room) { this.checkReplay(main); this.checkGrowth(main); this.checkStuck(main); }
 
       // Most games are only won after several minutes.
-      if (main?.room && this.scenarios.at(-1).tickMs < 5) this.match('a long game', { rtt: 80, jitter: 20 }, {}, m => {
+      // Skip it if the match above was cut short, or if the game is so slow that
+      // this would take minutes. The middle value ignores hiccups of this computer,
+      // so the same game gets the same report on a fast or a busy one.
+      const times = main?.stats.tickTimes.sort((a, b) => a - b) ?? [];
+      const playedOn = times.length * (main?.dt ?? 0) > 40;
+      if (main?.room && playedOn && times[times.length >> 1] < 8) this.match('a long game', { rtt: 80, jitter: 20 }, {}, m => {
         for (let i = 0; i < Math.min(3, crowd); i++) m.addClient();
         // Limited by amount of data, not by the clock, so results never vary.
         const size = () => m.sizes.reduce((a, b) => a + b, 0);
