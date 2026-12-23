@@ -279,10 +279,12 @@ export class Sim {
       const m = moves[id];
       if (m.input) this.inputs[id] = m.input;
       if (m.view !== undefined) this.views[id] = m.view;
-      for (const [name, payload, key] of m.actions || []) {
+      for (const [name, payload, key, view] of m.actions || []) {
+        if (view !== undefined) this.views[id] = view; // several frames can arrive as one
         const why = this.act(id, name, payload, `${id}-${key}`);
         if (why) rejected.push({ id, name, why });
       }
+      if (m.view !== undefined) this.views[id] = m.view;
     }
     if (this.game.update) {
       try { this.call('update', () => this.game.update(this.state, this.inputs, this.ctx())); }

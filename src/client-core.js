@@ -24,6 +24,8 @@ export class ClientCore {
     this.snapshots = [];
     this.seenFrames = [];   // recent confirmed players, when lagCompensation is on
     this.viewTick = null;   // which moment of the others we are showing
+    this.looked = null;     // the exact moment that was last drawn
+    this.aimed = null;      // the one on screen when the player acted
     this.players = [];
     this.predictSeed = `${Math.random()}`;
   }
@@ -36,6 +38,7 @@ export class ClientCore {
     if (!Object.hasOwn(this.game.actions, name)) {
       throw new Error(`playsync: no action "${name}". Your game has: ${Object.keys(this.game.actions).join(', ') || '(none)'}`);
     }
+    if (!this.outbox.length) this.aimed = this.looked;
     this.outbox.push([name, payload === undefined ? null : cleanPayload(clone(payload))]);
   }
 
@@ -47,7 +50,7 @@ export class ClientCore {
       this.seed = m.seed ?? this.predictSeed;
       this.base = null;
       this.seenFrames = [];
-      this.viewTick = null;
+      this.viewTick = this.looked = this.aimed = null;
       this.sentInput = null;
       // Anything the old connection lost is sent again; the server drops repeats.
       for (const f of this.pending) if (f.n > m.received) this.sendFrame(f, true);
@@ -93,6 +96,7 @@ export class ClientCore {
   /** What this player should react to: used by bots. */
   seen() {
     if (!this.game.lagCompensation || !this.state?.players) return this.state;
+    this.looked = this.viewTick;
     return { ...this.state, players: othersAt(this.game, this.state.players, this.me, playersAt(this.seenFrames, this.viewTick)) };
   }
 
@@ -124,7 +128,7 @@ export class ClientCore {
     // Without prediction, silence just means "no change".
     if (!this.game.predict && !actions.length && !inputChanged) return;
     const frame = { n: this.nextFrame++, input: { ...this.input }, actions };
-    if (this.game.lagCompensation) { frame.view = +this.viewTick.toFixed(2); this.advanceView(); }
+    if (this.game.lagCompensation) { frame.view = +((actions.length ? this.aimed : null) ?? this.viewTick).toFixed(2); this.advanceView(); }
     this.pending.push(frame);
     this.sendFrame(frame, inputChanged);
     // After ~2s of silence stop guessing; the connection is probably gone.
@@ -193,7 +197,8 @@ export class ClientCore {
       this.walkPairs(out, out, '', (o, _was, k, p) => { const v = this.offsets.get(p); if (v) o[k] += v; });
     }
     if (this.game.lagCompensation && out.players && this.viewTick !== null) {
-      out.players = othersAt(this.game, out.players, this.me, playersAt(this.seenFrames, this.viewTick - 1 + alpha));
+      this.looked = this.viewTick - 1 + alpha;
+      out.players = othersAt(this.game, out.players, this.me, playersAt(this.seenFrames, this.looked));
     }
     return out;
   }

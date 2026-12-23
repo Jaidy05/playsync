@@ -93,13 +93,13 @@ export class Room {
     if (m.n > slot.received + 100000) return false;
     slot.received = m.n;
     if (m.i !== undefined) slot.lastInput = cleanInput(this.game, m.i);
-    const actions = [];
+    const actions = [], view = Number.isFinite(m.v) ? m.v : undefined;
     if (Array.isArray(m.a)) {
       for (const a of m.a.slice(0, MAX_ACTIONS_PER_FRAME)) {
-        if (Array.isArray(a) && typeof a[0] === 'string') actions.push([a[0], cleanPayload(a[1]), `${m.n}-${actions.length}`]);
+        if (Array.isArray(a) && typeof a[0] === 'string') actions.push([a[0], cleanPayload(a[1]), `${m.n}-${actions.length}`, view]);
       }
     }
-    slot.queue.push({ n: m.n, input: slot.lastInput, actions, view: Number.isFinite(m.v) ? m.v : undefined });
+    slot.queue.push({ n: m.n, input: slot.lastInput, actions, view });
     return true;
   }
 
