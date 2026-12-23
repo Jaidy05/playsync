@@ -2,7 +2,8 @@
 import { ClientCore } from './client-core.js';
 
 let core = null, files = {}, problem = '', out = [];
-globalThis.console = { log() {}, warn() {}, error() {}, info() {}, debug() {} };
+// The small engine has none, and rules may use it. Browsers keep their own.
+globalThis.console ??= { log() {}, warn() {}, error() {}, info() {}, debug() {} };
 
 // Messages to send to the server, one JSON text each.
 const sent = () => { const s = JSON.stringify(out); out = []; return s; };

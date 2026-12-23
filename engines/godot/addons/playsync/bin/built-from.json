@@ -1,8 +1,8 @@
 {
-  "windows.x86_64.dll": "ef12ba7776e97546",
-  "windows.arm64.dll": "ef12ba7776e97546",
-  "linux.x86_64.so": "ef12ba7776e97546",
-  "linux.arm64.so": "ef12ba7776e97546",
-  "macos.x86_64.dylib": "ef12ba7776e97546",
-  "macos.arm64.dylib": "ef12ba7776e97546"
+  "windows.x86_64.dll": "7049cd7f77cb79f2",
+  "windows.arm64.dll": "7049cd7f77cb79f2",
+  "linux.x86_64.so": "7049cd7f77cb79f2",
+  "linux.arm64.so": "7049cd7f77cb79f2",
+  "macos.x86_64.dylib": "7049cd7f77cb79f2",
+  "macos.arm64.dylib": "7049cd7f77cb79f2"
 }

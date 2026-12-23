@@ -35,6 +35,8 @@ func _ready() -> void:
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	server = options.get("server", server)
+	if OS.has_feature("web"):
+		server = ""  # the server that hosts this page
 	net.join(server, options.get("room", ""), options.get("name", ""))
 
 

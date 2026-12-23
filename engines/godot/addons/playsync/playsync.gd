@@ -21,6 +21,43 @@ signal reconnected
 
 const MAX_ACTIONS := 8
 const REFUSED := 4000
+
+# A web export runs in a browser, which can run the rules itself. This turns
+# the files the server sent into modules, and offers the same calls as the
+# plugin in bin/.
+const WEB_CORE := """
+window.playsyncRun ??= (() => {
+	const IMPORT = /(\\b(?:import|export)\\s*(?:[\\w*{}\\s,$]*?\\bfrom\\s*)?)(["'])(\\.{1,2}\\/[^"']+)\\2/g;
+	let api = null, status = 'loading', turn = 0;
+	function start(text) {
+		const mine = ++turn, { main, files, core } = JSON.parse(text), all = { ...files }, urls = {}, open = new Set();
+		api = null;
+		status = 'loading';
+		for (const name in core) all['playsync/' + name] = core[name];
+		const link = name => {
+			if (urls[name]) return urls[name];
+			if (!Object.hasOwn(all, name)) throw new Error('the rules import "' + name + '", which the server did not send');
+			if (open.has(name)) throw new Error('two rules files import each other');
+			open.add(name);
+			const source = all[name].replace(IMPORT, (_, before, quote, to) => before + quote + link(decodeURIComponent(new URL(to, 'http://x/' + name).pathname.slice(1))) + quote);
+			return urls[name] = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+		};
+		(async () => {
+			const rules = link(main);
+			await import(link('playsync/glue.js'));
+			if (mine !== turn) return;
+			window.playsync.start(JSON.stringify({ main: rules, files: {} }));
+			api = window.playsync;
+		})().catch(e => { if (mine === turn) status = String(e?.message ?? e); });
+		return '';
+	}
+	return (name, text) => {
+		if (name === 'start') return start(text);
+		if (!api) return status;
+		try { return String(api[name](text) ?? ''); } catch (e) { return '!' + (e?.message ?? e); }
+	};
+})();
+"""
 const LETTERS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 ## Run the rules on this device too, a moment ahead of the server, so controls
@@ -47,7 +84,7 @@ var connected: bool:
 ## An invite link. It opens the browser version if there is one, and join()
 ## accepts it too.
 var share_url: String:
-	get: return "%s/?room=%s" % [_share_server, room]
+	get: return "%s%s?room=%s" % [_share_server, _share_path, room]
 ## True when controls are answered at once, false when they wait for the server.
 var is_instant: bool:
 	get: return _core != null
@@ -58,6 +95,7 @@ var _ws: WebSocketPeer
 var _leaving: WebSocketPeer  # still saying goodbye
 var _server := ""
 var _share_server := ""
+var _share_path := "/"
 var _player_name := ""
 var _token := ""
 var _active := false
@@ -79,6 +117,8 @@ var _pending: Array = []
 var _next_frame := 1
 var _owed := 0.0
 var _core: RefCounted = null  # runs the rules here, see core/ in playsync
+var _starting := 0.0  # when the core began to load, if it still is
+var _held: Array[String] = []  # messages that arrived meanwhile
 var _rules_text := ""
 var _drawn := {}
 var _drawn_frame := -1
@@ -91,11 +131,14 @@ func _init() -> void:
 
 
 ## Join a room. `address` is a server ("http://localhost:3000") or a whole
-## invite link. Leave `room_code` empty for a new room, or use "quick" to be
+## invite link. In a web export that the playsync server hosts, leave it empty:
+## the page's own address is used. Leave `room_code` empty for a new room, or use "quick" to be
 ## matched with strangers.
 func join(address: String, room_code := "", player_name := "") -> void:
 	leave()
 	var text := address.strip_edges()
+	if text.is_empty() and OS.has_feature("web"):
+		text = JavaScriptBridge.eval("location.href", true)
 	var parts := text.split("?", true, 1)
 	if room_code.is_empty() and parts.size() > 1:
 		for pair in parts[1].split("#")[0].split("&"):
@@ -106,8 +149,10 @@ func join(address: String, room_code := "", player_name := "") -> void:
 		host = "http" + host.substr(2)
 	elif not host.begins_with("http"):
 		host = "http://" + host
-	_server = host
-	_share_server = host
+	var slash := host.find("/", host.find("//") + 2)
+	_share_path = host.substr(slash).trim_suffix("/index.html") + "/" if slash > 0 else "/"
+	_server = host.substr(0, slash) if slash > 0 else host
+	_share_server = _server
 	room = room_code if not room_code.is_empty() else new_room_code()
 	_player_name = player_name
 	_active = true
@@ -128,6 +173,8 @@ func leave() -> void:
 	_was_joined = false
 	_token = ""
 	_core = null
+	_starting = 0.0
+	_held.clear()
 	_rules_text = ""
 	me = ""
 	_doc = null
@@ -152,7 +199,7 @@ func act(action: String, payload: Variant = null) -> void:
 	if not info.is_empty() and not info.actions.has(action):
 		push_error("playsync: no action \"%s\". Your game has: %s" % [action, ", ".join(info.actions)])
 		return
-	if _core:
+	if _core and _starting == 0.0:
 		_run("act", JSON.stringify([action, _plain(payload)], "", false, true))
 	else:
 		if _outbox.is_empty():
@@ -255,7 +302,9 @@ func _process(delta: float) -> void:
 			if not _opened:
 				_opened = true
 				var hello := { t = "join", room = room, name = _player_name, info = true }
-				if instant and ClassDB.class_exists("PlaysyncCore"):
+				if instant and OS.has_feature("web"):
+					hello.rules = "web"
+				elif instant and ClassDB.class_exists("PlaysyncCore"):
 					hello.rules = true
 				if not _token.is_empty():
 					hello.token = _token
@@ -277,12 +326,22 @@ func _process(delta: float) -> void:
 
 
 func _read() -> void:
+	if _starting > 0.0:
+		_check_core()
 	while _active and _ws and _ws.get_available_packet_count() > 0:
-		_receive(_ws.get_packet().get_string_from_utf8())
+		var text := _ws.get_packet().get_string_from_utf8()
+		if _starting > 0.0:
+			_held.append(text)
+		else:
+			_receive(text)
 
 
 func _lost() -> void:
 	_ws = null
+	if _starting > 0.0:  # dropped while loading: begin again next time
+		_starting = 0.0
+		_core = null
+		_held.clear()
 	_retry_at = _now() + minf(5.0, 0.25 * pow(2, _tries)) * randf_range(0.7, 1.3)
 	_tries += 1
 	if _ready_to_play:
@@ -326,9 +385,7 @@ func _receive(text: String) -> void:
 			for frame in _pending:
 				if frame.n > m.received:
 					_send(frame)
-			_start_core(m)
-			if _core:
-				_run_and_send("receive", text)
+			_start_core(m, text)
 		"s":
 			if _core:
 				_run_and_send("receive", text)
@@ -418,20 +475,41 @@ func _reset_moves() -> void:
 # ---- instant controls ----
 
 # Runs the same rules and the same prediction code as the browser version.
-func _start_core(hello: Dictionary) -> void:
+func _start_core(hello: Dictionary, text: String) -> void:
 	if not hello.has("rules") or not hello.rules is Dictionary:
 		_core = null
 		return
 	var rules := JSON.stringify(hello.rules)
 	if _core and rules == _rules_text:
-		return  # reconnected: it still knows which moves were not confirmed
-	_rules_text = rules
-	_core = ClassDB.instantiate("PlaysyncCore")
-	_core.call("run", "start", rules)
-	var status: String = _core.call("run", "status", "")
-	if status != "ready":
-		_stop_core(status)
+		_run_and_send("receive", text)  # it still knows which moves were not confirmed
 		return
+	_rules_text = rules
+	_core = WebCore.new() if OS.has_feature("web") else ClassDB.instantiate("PlaysyncCore")
+	_core.call("run", "start", rules)
+	_starting = _now()
+	_held = [text]
+	_check_core()
+
+
+# The plugin is ready at once. A browser takes a moment to load the rules, and
+# what the server says until then has to wait.
+func _check_core() -> void:
+	var status: String = _core.call("run", "status", "")
+	if status == "loading" and _now() - _starting < 10.0:
+		return
+	_starting = 0.0
+	var waiting := _held
+	_held = []
+	if status == "ready":
+		_core_ready(waiting[0])
+	else:
+		_stop_core(status)
+	for text in waiting.slice(1):
+		_receive(text)
+
+
+func _core_ready(hello: String) -> void:
+	_run_and_send("receive", hello)
 	# Moves made before now, and controls already held.
 	if not _input.is_empty():
 		_run("input", JSON.stringify(_input, "", false, true))
@@ -442,7 +520,7 @@ func _start_core(hello: Dictionary) -> void:
 
 
 func _run(function: String, argument: String) -> String:
-	if _core == null:
+	if _core == null or _starting > 0.0:
 		return ""
 	var result: String = _core.call("run", function, argument)
 	if result.begins_with("!"):
@@ -458,9 +536,21 @@ func _run_and_send(function: String, argument: String) -> void:
 			_ws.send_text(message)
 
 
+class WebCore extends RefCounted:
+	var _window: JavaScriptObject
+
+	func _init() -> void:
+		JavaScriptBridge.eval(WEB_CORE, true)
+		_window = JavaScriptBridge.get_interface("window")
+
+	func run(function: String, argument: String) -> String:
+		return str(_window.playsyncRun(function, argument))
+
+
 # The game goes on, only with a small delay on the controls.
 func _stop_core(why: String) -> void:
 	_core = null
+	_starting = 0.0
 	_sent_input = null
 	push_warning("playsync: instant controls are off, because the rules failed on this device: " + why)
 

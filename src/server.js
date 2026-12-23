@@ -9,7 +9,7 @@ import { WebSocketServer } from 'ws';
 import { Room } from './room.js';
 import { prepareGame } from './game.js';
 import { loadGame } from './load.js';
-import { collectRules } from './rules.js';
+import { collectCore, collectRules } from './rules.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BROWSER_FILES = new Set(['client.js', 'client-core.js', 'game.js', 'room.js', 'util.js', 'bot.js']);
@@ -47,6 +47,7 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
   const build = dev ? token() : null;
   // Game engines run the rules too, to make controls feel instant.
   const rules = game.predict ? await collectRules(file).catch(() => null) : null;
+  const core = rules ? await collectCore() : null;
   const self = { publicUrl: null }; // set by `playsync share`
   const rooms = new Map();
   const seen = new Map();
@@ -63,7 +64,7 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
     let room = rooms.get(code);
     if (!room) {
       if (rooms.size >= maxRooms) return null;
-      room = new Room(def, { code, seed: token(), makeToken: token, build, rules, hooks: { error: reportError } });
+      room = new Room(def, { code, seed: token(), makeToken: token, build, rules, core, hooks: { error: reportError } });
       Object.assign(room, { quick, due: performance.now(), emptySince: Date.now() });
       rooms.set(code, room);
     }
@@ -74,7 +75,7 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
     const quick = hello.room === 'quick';
     const code = quick ? null : String(hello.room ?? '').toUpperCase();
     if (!quick && !/^[A-Z0-9_-]{1,32}$/.test(code)) return { error: 'bad-room', message: 'That room code is not valid.' };
-    const opts = { token: typeof hello.token === 'string' ? hello.token : undefined, name: hello.name, close, info: hello.info === true, wantsRules: hello.rules === true };
+    const opts = { token: typeof hello.token === 'string' ? hello.token : undefined, name: hello.name, close, info: hello.info === true, wantsRules: hello.rules === true || hello.rules === 'web' ? hello.rules : false };
     if (quick) {
       for (const room of rooms.values()) {
         if (!room.quick || room.isFull) continue;
