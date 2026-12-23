@@ -54,7 +54,7 @@ public class Game : MonoBehaviour
         if (Mouse.current.leftButton.wasPressedThisFrame)
             net.Act("shoot", new { angle = 1.5f });                // moves that happen once
 
-        var state = net.View;                                      // draw only this
+        var state = net.View;                                      // draw only this. Read it after SetInput and Act
         if (state == null) return;                                 // not joined yet
         net.MatchObjects(players, state["players"], playerPrefab, (body, p, id) =>
             body.transform.position = new Vector3((float)p["x"], (float)p["y"], 0));
@@ -88,6 +88,7 @@ public class Game : MonoBehaviour
 - Always show the room code or a "Copy invite" button (`GUIUtility.systemCopyBuffer = net.ShareUrl`).
 - **Controls answer at once** on Windows, Mac and Linux, because the plugin also runs the rules on the player's device. On phones, and in games with `secret` or `view`, the game still works but your own character answers after about a tenth of a second plus the ping. `net.Client.IsInstant` tells you which.
 - Unity **web builds are not supported yet**. Give web players the browser version instead.
+- **For the quickest controls:** in `Update`, call `SetInput` and `Act` before you read `View`. In a fast game, set `tickRate: 60` in the rules: it costs the server twice the work, and controls answer sooner.
 - Shooters: set `lagCompensation: true` in the rules, use `ctx.seenBy()` as `AGENTS.md` explains, and aim using what `View` shows.
 - To update playsync, close Unity, then run `npx playsync unity` in the project again.
 - Before you build the game, set **Server** to where your server is online. `npx playsync share` gives a temporary address for playtests.

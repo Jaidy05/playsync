@@ -160,9 +160,14 @@ namespace Playsync
             _outbox.Add(move);
         }
 
-        /// <summary>The state with smooth movement, or null before you joined. Call it once per frame, after Update.</summary>
+        /// <summary>
+        /// The state with smooth movement, or null before you joined. Call it once
+        /// per frame: first Update, then SetInput and Act, then this. In that
+        /// order, controls already count in the same frame.
+        /// </summary>
         public JObject Render()
         {
+            Steps();
             if (_snapshots.Count == 0) return null;
             if (_core != null)
             {
@@ -201,6 +206,7 @@ namespace Playsync
         public void Update(double delta)
         {
             if (!_active) return;
+            Steps(); // what the last frame left, if it did not draw
             if (_socket == null)
             {
                 if (Now >= _retryAt) Open();
@@ -216,7 +222,11 @@ namespace Playsync
             if (!Connected) return;
             AdvanceView(delta);
             _owed = Math.Min(_owed + delta * _rate, 5);
-            while (_owed >= 1) { _owed -= 1; Step(); }
+        }
+
+        private void Steps()
+        {
+            while (_owed >= 1 && Connected && _socket != null) { _owed -= 1; Step(); }
         }
 
         private void Lost()

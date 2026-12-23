@@ -27,13 +27,25 @@ namespace Playsync
         /// <summary>The connection itself, with its events: Joined, Changed, Event, Rejected, Failed, Disconnected, Reconnected.</summary>
         public Client Client { get; } = new Client();
 
-        /// <summary>The state to draw this frame, with smooth movement. Null until you have joined.</summary>
-        public JObject View { get; private set; }
+        /// <summary>
+        /// The state to draw this frame, with smooth movement. Null until you have
+        /// joined. Call SetInput and Act first, so they already count in this frame.
+        /// </summary>
+        public JObject View
+        {
+            get
+            {
+                if (_newFrame) { _newFrame = false; _view = Client.Render(); }
+                return _view;
+            }
+        }
         /// <summary>What the server last confirmed. Use it for scores, menus and turns.</summary>
         public JObject State => Client.State;
         public string Me => Client.Me;
         public string ShareUrl => Client.ShareUrl;
 
+        private bool _newFrame;
+        private JObject _view;
         private readonly Dictionary<Transform, Dictionary<string, GameObject>> _made = new Dictionary<Transform, Dictionary<string, GameObject>>();
 
         static PlaysyncNet() => Client.Converters.Add(new Vectors());
@@ -88,8 +100,11 @@ namespace Playsync
         protected virtual void Update()
         {
             Client.Update(Time.unscaledDeltaTime); // pausing must not drop the connection
-            View = Client.Render();
+            _newFrame = true;
         }
+
+        // Also when nobody looked at View, the controls must leave this frame.
+        protected virtual void LateUpdate() => _ = View;
 
         protected virtual void OnDestroy() => Client.Dispose();
 
