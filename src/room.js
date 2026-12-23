@@ -28,7 +28,7 @@ export class Room {
   get isFull() { return this.slots.size >= this.game.maxPlayers; }
 
   /** Connect someone. Returns their slot, or { error }. */
-  connect(send, { token, name, close } = {}) {
+  connect(send, { token, name, close, info } = {}) {
     let slot = [...this.slots.values()].find(s => s.token === token && token);
     const resumed = !!slot;
     if (slot) {
@@ -50,9 +50,16 @@ export class Room {
     slot.send(JSON.stringify({
       t: 'hi', you: slot.id, room: this.code, token: slot.token, resumed, received: slot.received,
       seed: this.game.secretRandom ? null : this.sim.seed, build: this.build,
+      game: info ? this.describe() : undefined,
     }));
     this.sendSnapshot(slot);
     return slot;
+  }
+
+  /** What a game engine needs to know, since it cannot read the rules file. */
+  describe() {
+    const { name, tickRate, input, smooth, smoothAngles, actions, update, lagCompensation, maxPlayers } = this.game;
+    return { name, tickRate, input, smooth, smoothAngles, actions: Object.keys(actions), realtime: !!update, lagCompensation, maxPlayers };
   }
 
   /** The socket dropped. The seat is kept for reconnectSeconds. */

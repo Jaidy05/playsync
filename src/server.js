@@ -19,6 +19,14 @@ const TYPES = {
   '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 const token = () => randomBytes(18).toString('base64url');
+// Some engines drop unread messages once the socket closes, so the reason goes
+// in the close itself too. It may hold 123 bytes.
+const REFUSED = 4000;
+function closeWith(ws, why) {
+  let text = String(why);
+  while (Buffer.byteLength(text) > 123) text = text.slice(0, -1);
+  ws.close(REFUSED, text.toWellFormed());
+}
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const roomCode = () => Array.from(randomBytes(5), b => LETTERS[b % LETTERS.length]).join('');
 
@@ -63,7 +71,7 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
     const quick = hello.room === 'quick';
     const code = quick ? null : String(hello.room ?? '').toUpperCase();
     if (!quick && !/^[A-Z0-9_-]{1,32}$/.test(code)) return { error: 'bad-room', message: 'That room code is not valid.' };
-    const opts = { token: typeof hello.token === 'string' ? hello.token : undefined, name: hello.name, close };
+    const opts = { token: typeof hello.token === 'string' ? hello.token : undefined, name: hello.name, close, info: hello.info === true };
     if (quick) {
       for (const room of rooms.values()) {
         if (!room.quick || room.isFull) continue;
@@ -134,9 +142,9 @@ export async function startServer({ gameFile, root, port = 3000, host, dev = fal
       try { hello = JSON.parse(text); } catch { return ws.close(1008, 'bad message'); }
       if (hello?.t !== 'join') return ws.close(1008, 'join first');
       let result;
-      try { result = joinRoom(send, hello, () => ws.close()); }
+      try { result = joinRoom(send, hello, () => closeWith(ws, 'You joined from somewhere else.')); }
       catch (e) { reportError('setup', e); result = { error: 'game-error', message: 'The game failed to start. Check the server log.' }; }
-      if (result.error) { send(JSON.stringify({ t: 'no', code: result.error, message: result.message })); return ws.close(); }
+      if (result.error) { send(JSON.stringify({ t: 'no', code: result.error, message: result.message })); return closeWith(ws, result.message); }
       joined = result;
     });
     ws.on('close', () => { clearTimeout(giveUp); joined?.room.disconnect(joined.slot, send); });

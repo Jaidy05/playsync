@@ -1,0 +1,14 @@
+config_version=5
+
+[application]
+
+config/name="Coin Dash"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.4")
+run/max_fps=120
+
+[display]
+
+window/size/viewport_width=800
+window/size/viewport_height=560
+window/stretch/mode="canvas_items"

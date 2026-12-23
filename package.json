@@ -22,6 +22,7 @@
   "files": [
     "src",
     "template",
+    "engines",
     "docs",
     "AGENTS.md",
     "README.md",
