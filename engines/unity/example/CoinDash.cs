@@ -27,11 +27,9 @@ public class CoinDash : MonoBehaviour
         _net.Client.Reconnected += () => _status = "Room " + _net.Client.Room;
 
         _players = new GameObject("Players").transform;
-        _playerShape = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        _playerShape.transform.localScale = Vector3.one * (32 * Scale);
+        _playerShape = Shape(PrimitiveType.Cube, 32);
         _playerShape.SetActive(false);
-        _coin = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        _coin.transform.localScale = Vector3.one * (24 * Scale);
+        _coin = Shape(PrimitiveType.Sphere, 24);
         _coin.GetComponent<Renderer>().material.color = Color.yellow;
 
         var view = Camera.main;
@@ -56,6 +54,16 @@ public class CoinDash : MonoBehaviour
             body.transform.position = Place(p);
             body.GetComponent<Renderer>().material.color = Color.HSVToRGB((float)p["hue"] / 360, 0.7f, 0.9f);
         });
+    }
+
+    // The usual material of these shapes turns pink in builds of some projects.
+    // This one works in every render pipeline.
+    private static GameObject Shape(PrimitiveType type, float size)
+    {
+        var shape = GameObject.CreatePrimitive(type);
+        shape.transform.localScale = Vector3.one * (size * Scale);
+        shape.GetComponent<Renderer>().material = new Material(Shader.Find("Sprites/Default"));
+        return shape;
     }
 
     private static Vector3 Place(JToken p) => new Vector3(((float)p["x"] - 400) * Scale, (250 - (float)p["y"]) * Scale, 0);

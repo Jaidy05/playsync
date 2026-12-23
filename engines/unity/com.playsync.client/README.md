@@ -79,6 +79,7 @@ public class Game : MonoBehaviour
 ## Good to know
 
 - New Unity projects use the Input System, as above. There, the old `Input.GetAxisRaw` throws an error. Older projects may have only the old one: `Assets/CoinDash.cs` shows how to support both.
+- **Everything bright pink?** That is a missing material, not playsync. Shapes made in code with `CreatePrimitive` need a material from your project, or `new Material(Shader.Find("Sprites/Default"))`.
 - State is JSON (Newtonsoft `JObject`): read it with `(float)p["x"]`, `(int)p["score"]`, `(string)p["name"]`.
 - For a countdown, keep the seconds left in the state.
 - Rotation is smoothed if the field is called `angle` or `rotation`, in radians. Unity uses degrees: multiply by `Mathf.Rad2Deg`.

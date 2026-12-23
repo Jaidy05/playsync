@@ -20,8 +20,9 @@ namespace UnityEngine
     public class Transform : Component { public Vector3 position { get; set; } public Vector3 localScale { get; set; } public Quaternion rotation { get; set; } }
     public class Behaviour : Component { }
     public class MonoBehaviour : Behaviour { }
-    public class Renderer : Component { public Material material => null; }
-    public class Material : Object { public Color color { get; set; } }
+    public class Renderer : Component { public Material material { get; set; } }
+    public class Shader : Object { public static Shader Find(string name) => null; }
+    public class Material : Object { public Material(Shader shader) { } public Color color { get; set; } }
     public class Camera : Behaviour { public static Camera main => null; public bool orthographic { get; set; } public float orthographicSize { get; set; } }
     public struct Quaternion { public static Quaternion Euler(float x, float y, float z) => default; }
     public struct Color { public static Color yellow => default; public static Color HSVToRGB(float h, float s, float v) => default; }
