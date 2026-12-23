@@ -1,3 +1,6 @@
+// Newer Unity versions warn about static fields, which outlive a play session
+// in the editor. Ours never change, so that is fine.
+#pragma warning disable UAL0010, UAL0013
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

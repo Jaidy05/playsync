@@ -28,6 +28,7 @@ Add the **Playsync Net** component to a GameObject. It joins when the scene star
 ```csharp
 using Playsync;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(PlaysyncNet))]
 public class Game : MonoBehaviour
@@ -45,8 +46,10 @@ public class Game : MonoBehaviour
 
     void Update()
     {
-        net.SetInput(new { x = Input.GetAxisRaw("Horizontal") });  // controls that are held
-        if (Input.GetButtonDown("Fire1"))
+        var keys = Keyboard.current;
+        float x = (keys.dKey.isPressed ? 1 : 0) - (keys.aKey.isPressed ? 1 : 0);
+        net.SetInput(new { x });                                   // controls that are held
+        if (Mouse.current.leftButton.wasPressedThisFrame)
             net.Act("shoot", new { angle = 1.5f });                // moves that happen once
 
         var state = net.View;                                      // draw only this
@@ -75,6 +78,7 @@ public class Game : MonoBehaviour
 
 ## Good to know
 
+- New Unity projects use the Input System, as above. There, the old `Input.GetAxisRaw` throws an error. Older projects may have only the old one: `Assets/CoinDash.cs` shows how to support both.
 - State is JSON (Newtonsoft `JObject`): read it with `(float)p["x"]`, `(int)p["score"]`, `(string)p["name"]`.
 - For a countdown, keep the seconds left in the state.
 - Rotation is smoothed if the field is called `angle` or `rotation`, in radians. Unity uses degrees: multiply by `Mathf.Rad2Deg`.
