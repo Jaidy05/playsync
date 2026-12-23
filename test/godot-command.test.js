@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +35,11 @@ test('the engine plugins were built from the current code', () => {
   const built = JSON.parse(readFileSync(new URL('../engines/godot/addons/playsync/bin/built-from.json', import.meta.url)));
   assert.equal(Object.keys(built).length, 6);
   for (const [name, hash] of Object.entries(built)) assert.equal(hash, sourceHash(), `${name} is out of date. Run core/build.js`);
+});
+
+test('the engine plugins do not contain a path from the computer that built them', () => {
+  const bin = new URL('../engines/godot/addons/playsync/bin/', import.meta.url);
+  for (const f of readdirSync(bin)) assert.doesNotMatch(readFileSync(new URL(f, bin), 'latin1'), /[A-Z]:\\Users\\|\/Users\/\w|\/home\/\w/i, f);
 });
 
 test('collects the rules and everything they import', async () => {

@@ -8,7 +8,8 @@
 import { execFile } from 'node:child_process';
 import { sourceHash, sources } from './sources.js';
 import { existsSync, mkdirSync, readFileSync, rmSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -43,9 +44,12 @@ async function worker() {
     const [name, [target, ...libs]] = next, out = join(bin, name);
     const args = ['cc', '-target', target, '-shared', '-fPIC', '-O2', '-s', '-std=gnu11', '-fvisibility=hidden', '-fno-sanitize=all', '-w', '-D_GNU_SOURCE', '-DNDEBUG',
       `-I${build}`, `-I${QUICKJS}`, `-I${GODOT_HEADER}`, `-I${here}`,
-      join(here, 'godot.c'), join(here, 'playsync_core.c'), join(QUICKJS, 'quickjs-amalgam.c'), ...libs, '-o', out];
+      join(here, 'godot.c'), join(here, 'playsync_core.c'), join(QUICKJS, 'quickjs-amalgam.c'), ...libs,
+      // Mac libraries carry a name inside. Left alone, it is the full path on this computer.
+      ...(name.endsWith('.dylib') ? [`-Wl,-install_name,@rpath/${name}`] : []), '-o', out];
     const failed = await new Promise(ok => execFile(ZIG, args, (e, _out, err) => ok(e && (err || e.message))));
     if (failed) { console.error(`${name} failed\n${failed}`); process.exitCode = 1; continue; }
+    if (readFileSync(out, 'latin1').toLowerCase().includes(basename(homedir()).toLowerCase())) { console.error(`${name} has the path of your home folder in it. Do not share it.`); process.exitCode = 1; continue; }
     built[name] = sourceHash();
     console.log(`${name}  ${(statSync(out).size / 1e6).toFixed(2)} MB`);
   }
