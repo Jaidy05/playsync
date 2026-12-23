@@ -22,7 +22,7 @@ const place = (m, t) => ({ x: m.x + Math.sin((t / m.period) * Math.PI * 2) * m.d
 const overlapsX = (p, q) => p.x + PW / 2 > q.x && p.x - PW / 2 < q.x + q.w;
 
 function spawn(p, n) {
-  Object.assign(p, { x: START.x + (n % 6) * 34, y: START.y, vx: 0, vy: 0, ground: false, ride: null, coyote: 0, buffer: 0, held: false, stunned: 0 });
+  Object.assign(p, { x: START.x + (n % 6) * 34, y: START.y, vx: 0, vy: 0, ground: false, ride: null, coyote: 0, buffer: 0, held: false, stunned: 0, safe: 0 });
 }
 
 export default {
@@ -60,6 +60,7 @@ export default {
     for (const [id, p] of Object.entries(state.players)) {
       const { move, jump } = inputs[id];
       p.stunned = Math.max(0, p.stunned - dt);
+      p.safe = Math.max(0, p.safe - dt);
       const want = p.stunned ? 0 : move * RUN;
       p.vx += Math.max(-ACCEL * dt, Math.min(ACCEL * dt, want - p.vx));
       if (move) p.face = Math.sign(move);
@@ -87,8 +88,9 @@ export default {
       }
       for (const [other, q] of Object.entries(state.players)) {
         const feet = p.y + PH / 2, head = q.y - PH / 2;
-        if (other !== id && p.vy > 60 && Math.abs(p.x - q.x) < PW && feet > head && feet < head + 18 && !q.stunned) {
-          p.vy = -JUMP * 0.8; q.stunned = 0.5; q.vy = Math.max(q.vy, 200);
+        if (other !== id && p.vy > 60 && Math.abs(p.x - q.x) < PW && feet > head && feet < head + 18 && !q.safe) {
+          p.vy = -JUMP * 0.8; q.stunned = 0.5; q.safe = 1.6; // time to get away before the next one
+          q.vy = Math.max(q.vy, 200);
           ctx.emit('stomp', { x: q.x, y: q.y });
         }
       }

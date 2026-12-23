@@ -5,10 +5,10 @@ import { joinRoom } from './join.js';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 export function controlRoom(def, { server, room, name, port, log }) {
-  let events = [], input = {}, actions = [];
+  let events = [], input = {}, actions = [], latestHold = 0;
   const player = joinRoom(def, {
     server, room, name, log: m => log(`${name}: ${m}`),
-    onEvent: (event, data) => { events.push({ event: event === '$reject' ? 'rejected' : event, data }); if (events.length > 100) events.shift(); },
+    onEvent: (event, data) => { events.push({ event: event === '$reject' ? 'rejected' : event, data, at: Date.now() }); if (events.length > 100) events.shift(); },
     brain: () => { const move = { input, actions }; actions = []; return move; },
   });
   const { core } = player;
@@ -25,10 +25,11 @@ export function controlRoom(def, { server, room, name, port, log }) {
           if (!Object.hasOwn(core.game.actions, action)) return reply(400, { error: `no action "${action}"`, actions: Object.keys(core.game.actions) });
         }
         actions.push(...(move.actions || []));
+        const hold = move.input ? ++latestHold : latestHold;
         if (move.input) input = move.input;
         await sleep(Math.min(10, Math.max(0, Number(move.for) || 0)) * 1000);
-        if (move.for) {
-          // Let go of everything that was held.
+        // Let go, unless a newer request has taken over the controls.
+        if (move.for && hold === latestHold) {
           input = Object.fromEntries(Object.entries(core.game.input).map(([k, v]) => [k, v.default]));
         }
         await sleep(300); // long enough for the server's answer
@@ -37,11 +38,11 @@ export function controlRoom(def, { server, room, name, port, log }) {
         const before = JSON.stringify(core.base?.s), until = Date.now() + wait * 1000;
         while (Date.now() < until && JSON.stringify(core.base?.s) === before) await sleep(50);
       }
-      const seen = events; events = [];
+      const seen = events.map(({ at, ...e }) => ({ ...e, secondsAgo: +((Date.now() - at) / 1000).toFixed(1) })); events = [];
       reply(200, { me: core.me, players: core.players, events: seen, state: core.seen() });
     } catch (e) { reply(400, { error: e.message }); }
   });
   http.on('error', e => { log(e.code === 'EADDRINUSE' ? `Port ${port} is in use. Pick another.` : e.message); player.stop(); process.exit(1); });
   http.listen(port, '127.0.0.1', () => log(`${name} is ready at http://127.0.0.1:${port}/`));
-  return player;
+  return { ...player, stop() { player.stop(); http.close(); http.closeAllConnections(); } };
 }
