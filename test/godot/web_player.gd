@@ -29,7 +29,7 @@ func _process(_delta: float) -> void:
 	elif tapped_at > 0 and absf(x - tapped_x) > 1.0:
 		delays.append(now - tapped_at)
 		tapped_at = 0
-		rest_until = now + 300
+		rest_until = now + 800  # without instant controls it stops late too
 		net.set_input({ x = 0 })
 		if delays.size() == 8:
 			delays.sort()
