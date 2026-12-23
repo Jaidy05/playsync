@@ -7,10 +7,11 @@ export const MAX_ACTIONS_PER_FRAME = 8;
 const NEVER = -1;
 
 export class Room {
-  constructor(def, { code = 'ROOM', seed, makeToken, hooks = {}, build = null }) {
+  constructor(def, { code = 'ROOM', seed, makeToken, hooks = {}, build = null, rules = null }) {
     this.game = prepareGame(def);
     this.code = code;
     this.build = build;
+    this.rules = rules;
     this.makeToken = makeToken;
     this.slots = new Map();
     this.nextId = 1;
@@ -28,7 +29,7 @@ export class Room {
   get isFull() { return this.slots.size >= this.game.maxPlayers; }
 
   /** Connect someone. Returns their slot, or { error }. */
-  connect(send, { token, name, close, info } = {}) {
+  connect(send, { token, name, close, info, wantsRules } = {}) {
     let slot = [...this.slots.values()].find(s => s.token === token && token);
     const resumed = !!slot;
     if (slot) {
@@ -51,6 +52,7 @@ export class Room {
       t: 'hi', you: slot.id, room: this.code, token: slot.token, resumed, received: slot.received,
       seed: this.game.secretRandom ? null : this.sim.seed, build: this.build,
       game: info ? this.describe() : undefined,
+      rules: wantsRules && this.game.predict && this.rules || undefined,
     }));
     this.sendSnapshot(slot);
     return slot;

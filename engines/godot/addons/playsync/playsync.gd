@@ -23,11 +23,15 @@ const MAX_ACTIONS := 8
 const REFUSED := 4000
 const LETTERS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
-## How far behind the server things are drawn, in seconds. Higher is smoother
-## on bad connections, lower reacts faster.
+## Run the rules on this device too, a moment ahead of the server, so controls
+## answer at once. Needs the plugin in bin/ and a game that allows prediction.
+var instant := true
+## Without instant controls: how far behind the server things are drawn, in
+## seconds. Higher is smoother on bad connections, lower reacts faster.
 @export_range(0.03, 0.5) var smooth_delay := 0.1
 
-## Exact latest state. Use it for scores, menus and turns. Never change it.
+## What the server last confirmed. Use it for scores, menus and turns. Never
+## change it.
 var state: Dictionary:
 	get: return _doc.get("s", {}) if _doc is Dictionary else {}
 ## Everyone in the room: [{ id, name, connected }].
@@ -44,6 +48,9 @@ var connected: bool:
 ## accepts it too.
 var share_url: String:
 	get: return "%s/?room=%s" % [_share_server, room]
+## True when controls are answered at once, false when they wait for the server.
+var is_instant: bool:
+	get: return _core != null
 ## Facts about the game: name, tickRate, input, actions, maxPlayers.
 var info := {}
 
@@ -64,12 +71,18 @@ var _tick := 0.0
 var _tick_at := 0.0
 var _snapshots: Array[Dictionary] = []
 var _view_tick := -1.0
+var _acted_tick := 0.0  # what was on screen when the player acted
 var _input := {}
 var _sent_input: Variant = null
 var _outbox: Array = []
 var _pending: Array = []
 var _next_frame := 1
 var _owed := 0.0
+var _core: RefCounted = null  # runs the rules here, see core/ in playsync
+var _rules_text := ""
+var _drawn := {}
+var _drawn_frame := -1
+var _drawn_at := 0.0
 
 
 func _init() -> void:
@@ -113,6 +126,8 @@ func leave() -> void:
 	_ready_to_play = false
 	_was_joined = false
 	_token = ""
+	_core = null
+	_rules_text = ""
 	me = ""
 	_doc = null
 	_reset_moves()
@@ -126,6 +141,8 @@ func set_input(controls: Dictionary) -> void:
 			push_error("playsync: no input \"%s\". Your game has: %s" % [key, ", ".join(info.input.keys())])
 			continue
 		_input[key] = _plain(controls[key])
+	if _core:
+		_run("input", JSON.stringify(_input, "", false, true))
 
 
 ## A move that happens once, e.g. act("shoot", { angle = 1.5 }). It is
@@ -134,7 +151,12 @@ func act(action: String, payload: Variant = null) -> void:
 	if not info.is_empty() and not info.actions.has(action):
 		push_error("playsync: no action \"%s\". Your game has: %s" % [action, ", ".join(info.actions)])
 		return
-	_outbox.append([action, _plain(payload)])
+	if _core:
+		_run("act", JSON.stringify([action, _plain(payload)], "", false, true))
+	else:
+		if _outbox.is_empty():
+			_acted_tick = _view_tick
+		_outbox.append([action, _plain(payload)])
 
 
 ## The state, with movement smoothed for drawing. Call it every frame and draw
@@ -142,6 +164,10 @@ func act(action: String, payload: Variant = null) -> void:
 func render() -> Dictionary:
 	if _snapshots.is_empty():
 		return {}
+	if _core:
+		var drawn := _render_core()
+		if not drawn.is_empty():
+			return drawn
 	var last := _snapshots.size() - 1
 	if not info.realtime or (info.smooth.is_empty() and info.smoothAngles.is_empty()):
 		return _snapshots[last].state.duplicate(true)
@@ -228,6 +254,8 @@ func _process(delta: float) -> void:
 			if not _opened:
 				_opened = true
 				var hello := { t = "join", room = room, name = _player_name, info = true }
+				if instant and ClassDB.class_exists("PlaysyncCore"):
+					hello.rules = true
 				if not _token.is_empty():
 					hello.token = _token
 				_send(hello)
@@ -297,7 +325,13 @@ func _receive(text: String) -> void:
 			for frame in _pending:
 				if frame.n > m.received:
 					_send(frame)
-		"s": _update(m)
+			_start_core(m)
+			if _core:
+				_run_and_send("receive", text)
+		"s":
+			if _core:
+				_run_and_send("receive", text)
+			_update(m)
 
 
 func _update(m: Dictionary) -> void:
@@ -342,6 +376,10 @@ func _update(m: Dictionary) -> void:
 # ---- sending ----
 
 func _step() -> void:
+	if _core:
+		_next_frame += 1
+		_run_and_send("step", "")
+		return
 	var actions := _outbox.slice(0, MAX_ACTIONS)
 	var input_changed: bool = _sent_input == null or _input != _sent_input
 	# Silence means "still holding the same controls". Shooters also need to
@@ -356,7 +394,7 @@ func _step() -> void:
 	if not actions.is_empty():
 		frame.a = actions
 	if info.lagCompensation:
-		frame.v = snappedf(_view_tick, 0.01)
+		frame.v = snappedf(_view_tick if actions.is_empty() else _acted_tick, 0.01)
 	_sent_input = _input.duplicate()
 	_pending.append(frame)
 	_send(frame)
@@ -374,6 +412,68 @@ func _reset_moves() -> void:
 	_sent_input = null
 	_next_frame = 1
 	_view_tick = -1.0
+
+
+# ---- instant controls ----
+
+# Runs the same rules and the same prediction code as the browser version.
+func _start_core(hello: Dictionary) -> void:
+	if not hello.has("rules") or not hello.rules is Dictionary:
+		_core = null
+		return
+	var rules := JSON.stringify(hello.rules)
+	if _core and rules == _rules_text:
+		return  # reconnected: it still knows which moves were not confirmed
+	_rules_text = rules
+	_core = ClassDB.instantiate("PlaysyncCore")
+	_core.call("run", "start", rules)
+	var status: String = _core.call("run", "status", "")
+	if status != "ready":
+		_stop_core(status)
+		return
+	# Moves made before now, and controls already held.
+	if not _input.is_empty():
+		_run("input", JSON.stringify(_input, "", false, true))
+	for move in _outbox:
+		_run("act", JSON.stringify(move, "", false, true))
+	_outbox.clear()
+	_pending.clear()
+
+
+func _run(function: String, argument: String) -> String:
+	if _core == null:
+		return ""
+	var result: String = _core.call("run", function, argument)
+	if result.begins_with("!"):
+		_stop_core(result.substr(1))
+		return ""
+	return result
+
+
+func _run_and_send(function: String, argument: String) -> void:
+	var result := _run(function, argument)
+	if result.length() > 2:
+		for message in JSON.parse_string(result):
+			_ws.send_text(message)
+
+
+# The game goes on, only with a small delay on the controls.
+func _stop_core(why: String) -> void:
+	_core = null
+	_sent_input = null
+	push_warning("playsync: instant controls are off, because the rules failed on this device: " + why)
+
+
+func _render_core() -> Dictionary:
+	var frame := Engine.get_process_frames()
+	if frame != _drawn_frame:
+		var now := _now()
+		var text := _run("render", "[%f,%f]" % [clampf(_owed, 0.0, 1.0), minf(0.1, now - _drawn_at)])
+		var drawn: Variant = JSON.parse_string(text) if not text.is_empty() else null
+		_drawn = drawn if drawn is Dictionary else {}
+		_drawn_frame = frame
+		_drawn_at = now
+	return _drawn
 
 
 # ---- smoothing ----

@@ -52,11 +52,11 @@ func _process(_delta: float) -> void:
 |---|---|
 | `join(address, room, name)` | An empty room makes a new one, `"quick"` matches strangers. An invite link includes its room |
 | `render()` | The state with smooth movement. Call once per frame |
-| `state` | The exact state, for scores, menus and turns. Never change it |
+| `state` | What the server last confirmed, for scores, menus and turns. Never change it |
 | `set_input({...})`, `act(name, payload)` | The names come from `input` and `actions` in `game.js` |
 | `match_nodes(parent, things, make, draw)` | Keeps one node per player, bullet, enemy... |
-| `me`, `room`, `players`, `share_url`, `connected`, `info`, `leave()` | |
-| `smooth_delay` | Seconds things are drawn behind the server. Default 0.1 |
+| `me`, `room`, `players`, `share_url`, `connected`, `is_instant`, `info`, `leave()` | |
+| `smooth_delay` | Without instant controls: seconds things are drawn behind the server. Default 0.1 |
 | Signals | `joined`, `changed`, `event`, `rejected`, `failed`, `disconnected`, `reconnected` |
 
 ## Good to know
@@ -65,6 +65,9 @@ func _process(_delta: float) -> void:
 - For 3D, keep `x`, `y`, `z` in the rules and copy them into a `Vector3`. Rotation is smoothed if the field is called `angle` or `rotation`, in radians.
 - A `Vector2` in a payload arrives in the rules as `{ x, y }`.
 - Always show the room code or a "Copy invite" button (`net.share_url`).
-- **Your own character answers after about a tenth of a second plus the player's ping**, because the rules run only on the server. The browser version of playsync hides this; the Godot one does not yet. It suits card, board, party, co-op and slower action games. Tell the user this before building a fast shooter or precise platformer.
+- **Controls answer at once**, because the plugin in `bin/` also runs the rules on the player's device, a moment ahead of the server. It covers Windows, Mac and Linux. Elsewhere (phones, web exports), and in games with `secret` or `view`, the game still works but your own character answers after about a tenth of a second plus the ping. `net.is_instant` tells you which.
+- Shooters: set `lagCompensation: true` in the rules, use `ctx.seenBy()` as `AGENTS.md` explains, and aim using what `render()` shows.
+- After adding playsync to a project, open it in the editor once (or run the `--import` command) so Godot finds the plugin.
+- To update playsync, close Godot, then run `npx playsync godot` in the project again.
 - Before you export the game, set the address in `join()` to where your server is online. `npx playsync share` gives a temporary one for playtests.
 - Android exports need the Internet permission.

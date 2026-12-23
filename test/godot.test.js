@@ -49,6 +49,20 @@ describe('godot', { skip: !GODOT && 'set GODOT to run these', concurrency: 3 }, 
     bot.core.receive = (t, n) => { receive(t, n); if (bot.core.base) seen.set(bot.core.baseTick, clone(bot.core.base.s)); };
     return { bot, seen };
   }
+  // A long cable: everything takes `ms` longer each way. cut() breaks it.
+  async function cable(t, port, ms = 0) {
+    const wires = new Set();
+    const wire = createServer(a => {
+      const b = connect(port, '127.0.0.1');
+      for (const w of [a, b]) { wires.add(w); w.setNoDelay(true); w.on('error', () => {}); w.on('close', () => { a.destroy(); b.destroy(); wires.delete(w); }); }
+      for (const [from, to] of [[a, b], [b, a]]) from.on('data', d => { if (ms) setTimeout(() => { if (!to.destroyed) to.write(d); }, ms); else to.write(d); });
+    });
+    await new Promise(ok => wire.listen(0, '127.0.0.1', ok));
+    t.after(() => { wire.close(); for (const w of wires) w.destroy(); });
+    return { port: wire.address().port, cut: () => { for (const w of wires) w.destroy(); } };
+  }
+  const middle = list => list.sort((a, b) => a - b)[list.length >> 1];
+
   function compare(godot, seen) {
     let same = 0;
     // The first is sent the instant you join, before anyone else hears of it.
@@ -64,7 +78,7 @@ describe('godot', { skip: !GODOT && 'set GODOT to run these', concurrency: 3 }, 
   test('plays the coin game with others, smoothly, and leaves', async t => {
     const s = await startServer({ gameFile: coins, port: 0, log: () => {}, dev: true });
     t.after(() => s.close());
-    const { bot, seen } = watch(await loadGame(coins), { server: `http://localhost:${s.port}`, room: 'GODOT', name: 'Node' });
+    const { bot, seen } = watch(await loadGame(coins), { server: `http://localhost:${s.port}`, room: 'GODOT', name: 'Node', brain: () => ({}) });
     t.after(() => bot.stop());
     const g = player({ link: `http://localhost:${s.port}/?room=godot`, name: 'Gôdot', play: 'coins', seconds: 8 });
     await g.done;
@@ -105,18 +119,10 @@ describe('godot', { skip: !GODOT && 'set GODOT to run these', concurrency: 3 }, 
   test('comes back to the same seat after losing the connection, and explains refusals', async t => {
     const s = await startServer({ gameFile: coins, port: 0, log: () => {} });
     t.after(() => s.close());
-    // A cable to cut.
-    const wires = new Set();
-    const cable = createServer(a => {
-      const b = connect(s.port, '127.0.0.1');
-      for (const w of [a, b]) { wires.add(w); w.on('error', () => {}); w.on('close', () => { a.destroy(); b.destroy(); wires.delete(w); }); }
-      a.pipe(b); b.pipe(a);
-    });
-    await new Promise(ok => cable.listen(0, '127.0.0.1', ok));
-    t.after(() => cable.close());
-    const g = player({ link: `http://127.0.0.1:${cable.address().port}`, room: 'DROP', play: 'coins', seconds: 7 });
+    const line = await cable(t, s.port);
+    const g = player({ link: `http://127.0.0.1:${line.port}`, room: 'DROP', play: 'coins', seconds: 7 });
     while (g.all('state').length < 40) await new Promise(r => setTimeout(r, 50));
-    for (const w of wires) w.destroy();
+    line.cut();
     await g.done;
     assert.equal(g.errors, '');
     assert.equal(g.all('disconnected').length, 1);
@@ -128,15 +134,70 @@ describe('godot', { skip: !GODOT && 'set GODOT to run these', concurrency: 3 }, 
     assert.equal(bad.errors, '');
   });
 
-  test('controls answer promptly, also after a quiet spell', async t => {
+  test('controls answer at once with 200 ms of delay, and within reason without the plugin', async t => {
     const s = await startServer({ gameFile: coins, port: 0, log: () => {} });
     t.after(() => s.close());
-    const g = player({ link: `http://127.0.0.1:${s.port}`, play: 'taps', seconds: 7 });
+    const line = await cable(t, s.port, 100);
+    const at = { play: 'taps', seconds: 7 };
+    const [instant, waiting, near] = [player({ link: `http://127.0.0.1:${line.port}`, ...at }),
+      player({ link: `http://127.0.0.1:${line.port}`, ...at, instant: 0 }), player({ link: `http://127.0.0.1:${s.port}`, ...at, instant: 0 })];
+    await Promise.all([instant.done, waiting.done, near.done]);
+    const ms = [instant, waiting, near].map(g => { assert.equal(g.errors, ''); assert.ok(g.all('delay').length >= 6); return middle(g.all('delay')); });
+    t.diagnostic(`press to movement: ${ms[0]} ms instant, ${ms[1]} ms without, ${ms[2]} ms without on a fast connection`);
+    assert.deepEqual([instant, waiting].map(g => g.all('end')[0]), [true, false]);
+    assert.ok(ms[0] < 70, `instant took ${ms[0]} ms`);
+    assert.ok(ms[2] < 190, `without took ${ms[2]} ms`);
+  });
+
+  test('moving with 200 ms of delay is smooth', async t => {
+    const s = await startServer({ gameFile: coins, port: 0, log: () => {} });
+    t.after(() => s.close());
+    const line = await cable(t, s.port, 100);
+    const other = joinRoom(await loadGame(coins), { server: `http://localhost:${s.port}`, room: 'FAR', name: 'Node' });
+    t.after(() => other.stop());
+    const g = player({ link: `http://127.0.0.1:${line.port}`, room: 'FAR', play: 'circle', seconds: 8 });
     await g.done;
     assert.equal(g.errors, '');
-    const delays = g.all('delay').sort((a, b) => a - b);
-    assert.ok(delays.length >= 6);
-    assert.ok(delays[delays.length >> 1] < 190, `took ${delays} ms`);
+    const me = g.all('joined')[0].me;
+    const moves = g.all('drawn').filter(([id, , dt]) => id === me && dt > 0.004).slice(60);
+    const jumps = moves.filter(([, d, dt]) => Math.abs(d) / dt > 260 * 1.5);
+    t.diagnostic(`${jumps.length} jumps in ${moves.length} frames`);
+    assert.ok(moves.length > 300);
+    assert.ok(jumps.length <= moves.length * 0.01, `${jumps.length} jumps in ${moves.length} frames`);
+  });
+
+  test('shots hit what was on screen, with 200 ms of delay', async t => {
+    const file = here('./godot/duel.js');
+    const s = await startServer({ gameFile: file, port: 0, log: () => {} });
+    t.after(() => s.close());
+    const line = await cable(t, s.port, 100);
+    const rates = await Promise.all([1, 0].map(async instant => {
+      const room = `DUEL${instant}`;
+      let turn = 0, x = 1;
+      const target = joinRoom(await loadGame(file), { server: `http://localhost:${s.port}`, room, name: 'Dodger', brain: () => { if (++turn % 8 === 0) x = turn % 24 ? -x : x; return { input: { x } }; } });
+      t.after(() => target.stop());
+      const g = player({ link: `http://127.0.0.1:${line.port}`, room, play: 'duel', seconds: 9, instant });
+      await g.done;
+      assert.equal(g.errors, '');
+      const shots = g.all('event').filter(([n]) => n === 'shot');
+      assert.ok(shots.length > 25);
+      return shots.filter(([, hit]) => hit).length / shots.length;
+    }));
+    t.diagnostic(`shots that hit: ${rates.map(r => `${Math.round(r * 100)}%`).join(' instant, ')} without the plugin`);
+    for (const r of rates) assert.ok(r > 0.9, `only ${r}`);
+  });
+
+  test('rules that fail on the device fall back instead of breaking the game', async t => {
+    const file = here('./godot/breaks-on-device.js');
+    const s = await startServer({ gameFile: file, port: 0, log: () => {} });
+    t.after(() => s.close());
+    const g = player({ link: `http://127.0.0.1:${s.port}`, room: 'HANG', play: 'walk', seconds: 5 });
+    await g.done;
+    assert.match(g.errors, /instant controls are off/);
+    assert.doesNotMatch(g.errors, /SCRIPT ERROR/);
+    assert.equal(g.all('end')[0], false);
+    const me = g.all('joined')[0].me;
+    assert.ok(g.all('state').at(-1).state.players[me].x > 50, 'controls stopped working');
   });
 
   process.on('exit', () => dir && rmSync(dir, { recursive: true, force: true }));

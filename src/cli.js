@@ -190,7 +190,10 @@ and the link is new each time. For playtests only: Cloudflare does not promise i
   const dir = resolve(target || '.'), from = join(PKG, 'engines', 'godot'), mine = existsSync(join(dir, 'project.godot'));
   if (!mine && existsSync(dir) && readdirSync(dir).length) quit(`There is no project.godot in ${dir}. Run this in your Godot project, or name a new folder: playsync godot my-game`);
   // In someone's project, only add our own folder. Otherwise start from the example.
-  if (mine) cpSync(join(from, 'addons', 'playsync'), join(dir, 'addons', 'playsync'), { recursive: true });
+  if (mine) {
+    try { cpSync(join(from, 'addons', 'playsync'), join(dir, 'addons', 'playsync'), { recursive: true }); }
+    catch (e) { if (['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) quit('Could not replace the plugin. Close Godot, then run this again.'); throw e; }
+  }
   else { cpSync(from, dir, { recursive: true, filter: f => !/[\\/](\.godot|\.gitignore)$/.test(f) }); writeFileSync(join(dir, '.gitignore'), '.godot/\nnode_modules/\n'); }
   const server = join(dir, 'server'), had = existsSync(server);
   if (!had) { makeGame(server); writeFileSync(join(server, '.gdignore'), ''); } // Godot should not look in there
