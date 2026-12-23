@@ -168,7 +168,11 @@ if (command === 'check') {
     // Only the tunnel can reach it, and the playtest page stays private.
     server = await startServer({ gameFile: file, root: flags.root, port: Number(flags.port) || 0, host: '127.0.0.1' });
     console.log('Opening a public link. This takes about 10 seconds...');
-    tunnel = await openTunnel(server.port, { command: program, onLost: () => { console.log('The link was lost. Run this again for a new one.'); stop(1); } });
+    tunnel = await openTunnel(server.port, {
+      command: program,
+      onSlow: () => console.log('Your link is made, but Cloudflare is slow to switch it on today. This often takes 5 to 25 minutes.\nLeave this open: the link appears here as soon as it works.'),
+      onLost: () => { console.log('The link was lost. Run this again for a new one.'); stop(1); },
+    });
     server.publicUrl = tunnel.url;
     console.log(`
 ${server.game.name} is online. Send this link to your friends, and open it yourself:

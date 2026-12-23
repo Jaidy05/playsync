@@ -209,7 +209,7 @@ curl -X POST http://127.0.0.1:4001/ -d '{"input":{"left":true},"for":0.5}'   # h
 
 ## Putting it online
 
-**Playtest first, for free.** Invite links from `playsync dev` work only on the same Wi-Fi. `npx playsync share` gives a temporary public link that friends anywhere can open, while the game still runs on the user's own computer. It needs Cloudflare's free tunnel program: ask the user before running `npx playsync share --install`, which downloads it, and before putting their game on the internet. Tell the user about both when you hand the game over: inviting a friend is the first thing they will try. Pay for a server only once people want to keep playing.
+**Playtest first, for free.** Invite links from `playsync dev` work only on the same Wi-Fi. `npx playsync share` gives a temporary public link that friends anywhere can open, while the game still runs on the user's own computer. It needs Cloudflare's free tunnel program: ask the user before running `npx playsync share --install`, which downloads it, and before putting their game on the internet. Tell the user about both when you hand the game over: inviting a friend is the first thing they will try. Pay for a server only once people want to keep playing. The link usually works within seconds, but on busy days Cloudflare can take up to half an hour to switch it on: leave the command running and it prints the link when it works. These links are for playtests and can be down at times, so a finished game needs a host.
 
 **For good:**
 

@@ -38,39 +38,77 @@ export async function installTunnel(log = console.log) {
   return OWN_COPY;
 }
 
-// A new link takes a few seconds to exist. Looking it up too early makes this
-// computer remember "not found", so ask public name servers first.
-async function untilReachable(url, isOver) {
-  const direct = new Resolver({ timeout: 2000, tries: 1 });
-  direct.setServers(['1.1.1.1', '8.8.8.8']);
-  const { hostname } = new URL(url);
-  for (let i = 0; i < 60 && !isOver(); i++) {
-    // Some networks block other name servers. After 15s, just try it.
-    if (i < 30 && !(await direct.resolve4(hostname).catch(() => null))) { await sleep(500); continue; }
-    if ((await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(5000) }).catch(() => null))?.ok) return true;
-    await sleep(1000);
+// A new link usually exists within seconds, but on busy days Cloudflare can take
+// half an hour to list it (github.com/cloudflare/cloudflared/issues/1835). Looking it
+// up too early makes this computer, and the public name servers friends use,
+// remember "not found". So ask only Cloudflare's own name servers until it exists.
+const PATIENCE = 30 * 60_000;
+export async function untilReachable(url, isOver, onSlow = () => {}, { listed = askCloudflare, works = answers, slow = 20_000, patience = PATIENCE, pause = 2000 } = {}) {
+  const began = Date.now();
+  let told = false, exists = false;
+  while (!isOver() && Date.now() - began < patience) {
+    // null: this network blocks other name servers. Wait a little, then just try it.
+    exists ||= (await listed(url)) ?? Date.now() - began > slow;
+    if (exists && await works(url)) return true;
+    if (!told && Date.now() - began >= slow) { told = true; onSlow(); }
+    await sleep(pause);
   }
   return false;
 }
+const answers = async url => !!(await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(5000) }).catch(() => null))?.ok;
 
-/** Open a public link to a local port. Resolves to { url, close }. */
-export async function openTunnel(port, { command, args = [], reachable = untilReachable, onLost = () => {} }) {
+let cloudflare;
+async function askCloudflare(url) {
+  const { hostname } = new URL(url);
+  try {
+    if (!cloudflare) {
+      const names = await new Resolver().resolveNs('trycloudflare.com');
+      const found = new Resolver({ timeout: 2000, tries: 1 });
+      found.setServers((await Promise.all(names.map(n => new Resolver().resolve4(n)))).flat());
+      cloudflare = found;
+    }
+    return (await cloudflare.resolve4(hostname)).length > 0;
+  } catch (e) { return ['ENOTFOUND', 'ENODATA'].includes(e.code) && cloudflare ? false : null; }
+}
+
+/** Open a public link to a local port. Resolves to { url, pid, close }. */
+export async function openTunnel(port, options) {
+  const { patience = PATIENCE, onSlow = () => {} } = options, began = Date.now();
+  let told = false;
+  const slow = () => { if (!told) { told = true; onSlow(); } };
+  for (;;) {
+    const tunnel = await tryTunnel(port, { ...options, onSlow: slow, patience: patience - (Date.now() - began) });
+    if (tunnel) return tunnel;
+    // Cloudflare forgot this link before it ever worked. Only a new one can help.
+    await sleep(options.pause ?? 5000);
+  }
+}
+
+const FORGOTTEN = /Tunnel not found/;
+/** One link. Resolves to null if Cloudflare drops it before it works. */
+async function tryTunnel(port, { command, args = [], reachable = untilReachable, patience, onLost = () => {}, onSlow }) {
   const child = spawn(command, [...args, 'tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true });
-  let output = '', over = false, closing = false, open = false;
-  const close = () => { closing = true; child.kill(); };
+  let output = '', over = false, closing = false, open = false, forgotten = false;
+  const close = () => { closing = true; process.off('exit', close); child.kill(); };
+  const lost = () => { if (open && !closing) { close(); onLost(); } };
   process.on('exit', close);
   child.on('error', () => { over = true; });
-  child.on('exit', () => { over = true; process.off('exit', close); if (open && !closing) onLost(); });
-  child.stderr.on('data', d => { if (!open) output += d; });
+  child.on('exit', () => { over = true; process.off('exit', close); lost(); });
+  // cloudflared keeps running, and says so, when Cloudflare has dropped its link.
+  child.stderr.on('data', d => {
+    if (!open) output += d;
+    if (FORGOTTEN.test(open ? d : output)) { forgotten = true; lost(); }
+  });
   let url;
   for (let i = 0; i < 300 && !url && !over; i++) {
-    url = output.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/)?.[0];
+    url = output.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/)?.[0];
     if (!url) await sleep(100);
   }
-  if (!url || !(await reachable(url, () => over))) {
+  if (!url || !(await reachable(url, () => over || forgotten, onSlow, { patience }))) {
     close();
+    if (forgotten && patience > 0) return null;
     const why = output.split('\n').filter(l => / ERR /.test(l)).at(-1);
-    throw new Error(`Could not open a public link.${why ? ` Cloudflare said: ${why.replace(/^\S+ ERR /, '')}` : url ? ' Cloudflare made one, but it did not start working. That is usually a problem on their side: wait a few minutes and try again. Friends on your Wi-Fi can still join with "playsync dev".' : ' Check your internet connection and try again.'}`);
+    throw new Error(`Could not open a public link.${url ? ' Cloudflare made one, but it never started working. That is a problem on their side: try again later. Friends on your Wi-Fi can still join with "playsync dev".' : why ? ` Cloudflare said: ${why.replace(/^\S+ ERR /, '')}` : ' Check your internet connection and try again.'}`);
   }
   open = true;
   return { url, close, pid: child.pid };

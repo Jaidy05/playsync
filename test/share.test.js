@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openTunnel } from '../src/share.js';
+import { openTunnel, untilReachable } from '../src/share.js';
 import { startServer } from '../src/server.js';
 import { fileURLToPath } from 'node:url';
 
@@ -19,6 +19,35 @@ test('finds the link, waits until it works, and closes the program', async () =>
   assert.ok(alive(t.pid));
   t.close();
   await new Promise(r => setTimeout(r, 300));
+  assert.ok(!alive(t.pid));
+});
+
+test('waits for a slow link, says so once, and does not look it up before it exists', async () => {
+  let asked = 0, tried = 0, told = 0;
+  const options = { listed: async () => ++asked > 5, works: async () => ++tried > 1, slow: 20, pause: 10 };
+  assert.equal(await untilReachable('https://a.trycloudflare.com', () => false, () => told++, options), true);
+  assert.deepEqual([asked, tried, told], [6, 2, 1]);
+  // Gives up in the end, when the program stops, and still tries where name servers are blocked.
+  const never = { listed: async () => false, works: async () => assert.fail('looked too early'), slow: 10, pause: 5, patience: 60 };
+  assert.equal(await untilReachable('https://a.trycloudflare.com', () => false, () => {}, never), false);
+  assert.equal(await untilReachable('https://a.trycloudflare.com', () => true, () => {}, never), false);
+  assert.equal(await untilReachable('https://a.trycloudflare.com', () => false, () => {}, { listed: async () => null, works: async () => true, slow: 20, pause: 5 }), true);
+});
+
+test('gets a new link when Cloudflare drops one, and notices when a working one is dropped', async () => {
+  const urls = [];
+  let lost = 0;
+  // The first link is dropped before it works. The next works, then is dropped a moment later.
+  const t = await openTunnel(1234, {
+    ...fake('const id = "n" + process.pid; console.error("https://" + id + ".trycloudflare.com"); setTimeout(() => console.error("ERR Unauthorized: Tunnel not found"), 700); setInterval(() => {}, 1000)'),
+    pause: 10, onLost: () => lost++,
+    reachable: async (url, isOver) => { urls.push(url); if (urls.length > 1) return true; while (!isOver()) await new Promise(r => setTimeout(r, 10)); return false; },
+  });
+  assert.equal(urls.length, 2);
+  assert.notEqual(urls[0], urls[1]);
+  assert.equal(t.url, urls[1]);
+  await new Promise(r => setTimeout(r, 1200));
+  assert.equal(lost, 1);
   assert.ok(!alive(t.pid));
 });
 

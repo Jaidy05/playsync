@@ -42,7 +42,7 @@ Then tell your AI: **"Read AGENTS.md, then make this game multiplayer."**
 | `playsync godot` | Add multiplayer to a Godot 4 project, or make a new one ([guide](engines/godot/addons/playsync/README.md)) |
 | `playsync check` | Find multiplayer bugs. Takes seconds, exits 1 on errors, `--json` for tools |
 | `playsync dev` | Run it. `/playtest` shows up to 4 players side by side with adjustable lag and bots |
-| `playsync share` | A free temporary link, so friends anywhere can playtest it before you pay for hosting |
+| `playsync share` | A free temporary link, so friends anywhere can playtest it before you pay for hosting. It uses a free Cloudflare service that can take up to half an hour on busy days |
 | `playsync start` | Run it for real players |
 
 ## How it works
