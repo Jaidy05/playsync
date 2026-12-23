@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Night Swarm</title>
+<style>
+  body { margin:0; background:#0b0d12; color:#e9edf5; font-family:system-ui,sans-serif; display:grid; place-items:center; height:100vh; }
+  canvas { background:#131722; border-radius:8px; }
+  #over { position:absolute; display:none; text-align:center; background:#000a; padding:30px; border-radius:12px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="900" height="600"></canvas>
+<div id="over"><h1>You died</h1><p id="final"></p><button onclick="restart()">Play again</button></div>
+<script>
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+const keys = {}; let mouse = { x: 450, y: 300, down: false };
+let paused = false, enemies = [], bullets = [], gems = [], particles = [], wave = 1, score = 0;
+let lastShot = 0, lastSpawn = Date.now(), waveStart = Date.now(), gameOver = false;
+
+class Entity {
+  constructor(x, y, r) { this.x = x; this.y = y; this.r = r; }
+  hits(o) { return Math.hypot(this.x - o.x, this.y - o.y) < this.r + o.r; }
+}
+class Player extends Entity {
+  constructor() { super(450, 300, 14); this.hp = 100; this.speed = 3.5; this.level = 1; this.xp = 0; this.fireRate = 250; this.dashReady = 0; }
+  update() {
+    let dx = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), dy = (keys.s ? 1 : 0) - (keys.w ? 1 : 0);
+    const l = Math.hypot(dx, dy) || 1;
+    this.x = Math.max(14, Math.min(886, this.x + dx / l * this.speed));
+    this.y = Math.max(14, Math.min(586, this.y + dy / l * this.speed));
+    if (mouse.down && Date.now() - lastShot > this.fireRate) {
+      const a = Math.atan2(mouse.y - this.y, mouse.x - this.x);
+      bullets.push(new Bullet(this.x, this.y, a)); lastShot = Date.now();
+    }
+  }
+  dash() {
+    if (Date.now() < this.dashReady) return;
+    const a = Math.atan2(mouse.y - this.y, mouse.x - this.x);
+    this.x = Math.max(14, Math.min(886, this.x + Math.cos(a) * 110)); this.y = Math.max(14, Math.min(586, this.y + Math.sin(a) * 110));
+    this.dashReady = Date.now() + 1500;
+  }
+  gainXp(n) { this.xp += n; if (this.xp >= this.level * 5) { this.xp = 0; this.level++; this.fireRate *= 0.88; this.hp = Math.min(100, this.hp + 20); } }
+}
+class Bullet extends Entity {
+  constructor(x, y, a) { super(x, y, 4); this.vx = Math.cos(a) * 9; this.vy = Math.sin(a) * 9; }
+  update() { this.x += this.vx; this.y += this.vy; }
+}
+class Enemy extends Entity {
+  constructor(type) {
+    const side = Math.floor(Math.random() * 4);
+    super(side < 2 ? Math.random() * 900 : side === 2 ? -20 : 920, side === 0 ? -20 : side === 1 ? 620 : Math.random() * 600, type === 'brute' ? 22 : 12);
+    this.type = type; this.hp = type === 'brute' ? 5 : 1; this.speed = type === 'brute' ? 0.8 : 1.6 + Math.random();
+    this.target = player;
+  }
+  update() {
+    const a = Math.atan2(this.target.y - this.y, this.target.x - this.x);
+    this.x += Math.cos(a) * this.speed; this.y += Math.sin(a) * this.speed;
+    if (this.hits(this.target)) this.target.hp -= this.type === 'brute' ? 0.8 : 0.4;
+  }
+}
+let player = new Player();
+function burst(x, y, color) { for (let i = 0; i < 10; i++) particles.push({ x, y, vx: Math.random() * 6 - 3, vy: Math.random() * 6 - 3, life: 30, color }); }
+function restart() {
+  player = new Player(); enemies = []; bullets = []; gems = []; particles = []; wave = 1; score = 0; gameOver = false;
+  waveStart = lastSpawn = Date.now(); document.getElementById('over').style.display = 'none';
+}
+function update() {
+  if (paused || gameOver) return;
+  player.update();
+  if (Date.now() - lastSpawn > Math.max(200, 1000 - wave * 80)) { enemies.push(new Enemy(Math.random() < wave * 0.05 ? 'brute' : 'bat')); lastSpawn = Date.now(); }
+  if (Date.now() - waveStart > 20000) { wave++; waveStart = Date.now(); }
+  bullets.forEach(b => b.update()); enemies.forEach(e => e.update());
+  bullets.forEach(b => enemies.forEach(e => {
+    if (!b.dead && e.hp > 0 && b.hits(e)) { b.dead = true; e.hp--; if (e.hp <= 0) { score += e.type === 'brute' ? 50 : 10; gems.push(new Entity(e.x, e.y, 6)); burst(e.x, e.y, '#ff6b6b'); } }
+  }));
+  bullets = bullets.filter(b => !b.dead && b.x > -10 && b.x < 910 && b.y > -10 && b.y < 610);
+  enemies = enemies.filter(e => e.hp > 0);
+  gems = gems.filter(g => { if (Math.hypot(g.x - player.x, g.y - player.y) < 40) { player.gainXp(1); return false; } return true; });
+  particles.forEach(p => { p.x += p.vx; p.y += p.vy; p.life--; }); particles = particles.filter(p => p.life > 0);
+  if (player.hp <= 0) { gameOver = true; document.getElementById('final').textContent = `Score ${score}, wave ${wave}`; document.getElementById('over').style.display = 'block'; }
+}
+function draw() {
+  ctx.clearRect(0, 0, 900, 600);
+  const dot = (e, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(e.x, e.y, e.r || 2, 0, 7); ctx.fill(); };
+  gems.forEach(g => dot(g, '#4dd4ac')); bullets.forEach(b => dot(b, '#ffd866'));
+  enemies.forEach(e => dot(e, e.type === 'brute' ? '#b5446e' : '#ff6b6b')); particles.forEach(p => dot(p, p.color)); dot(player, '#6ea8fe');
+  ctx.fillStyle = '#e9edf5'; ctx.font = '16px system-ui';
+  ctx.fillText(`HP ${Math.ceil(player.hp)}   Level ${player.level}   Score ${score}   Wave ${wave}`, 16, 26);
+  if (paused) ctx.fillText('PAUSED', 420, 300);
+}
+addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key === 'p') paused = !paused; if (e.code === 'Space') player.dash(); });
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+canvas.addEventListener('mousemove', e => { const r = canvas.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
+canvas.addEventListener('mousedown', () => mouse.down = true); addEventListener('mouseup', () => mouse.down = false);
+(function loop() { update(); draw(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>

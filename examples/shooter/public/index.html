@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dust Yard</title>
+<style>
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #2b211a; color: #f1dfc3; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+  header { width: min(98vw, calc((100dvh - 60px) * 1.571)); display: flex; justify-content: space-between; align-items: center; }
+  canvas { width: min(98vw, calc((100dvh - 60px) * 1.571)); background: #d9b98a; cursor: crosshair; border-radius: 6px; }
+  button { font: inherit; border: 0; border-radius: 6px; padding: 7px 13px; background: #e4572e; color: #fff; cursor: pointer; }
+</style>
+<header><span id="status">Connecting...</span><button>Invite friends</button></header>
+<canvas width="1100" height="700"></canvas>
+<script type="module">
+  import { connect } from '/playsync/client.js';
+  import game, { W, H, R, WALLS } from './game.js';
+  const status = document.querySelector('#status'), canvas = document.querySelector('canvas'), g = canvas.getContext('2d');
+  const net = await connect(game).catch(e => { status.textContent = e.message; throw e; });
+  let away = false, mouse = { x: W / 2, y: H / 2 }, me = null, shake = 0;
+  net.on('disconnected', () => { away = true; }); net.on('reconnected', () => { away = false; });
+  document.querySelector('button').onclick = async e => { if (await net.invite() === 'copied') e.target.textContent = 'Link copied'; };
+
+  const down = new Set(), has = (...k) => k.some(x => down.has(x));
+  const send = () => net.setInput({
+    x: has('KeyD', 'ArrowRight') - has('KeyA', 'ArrowLeft'), y: has('KeyS', 'ArrowDown') - has('KeyW', 'ArrowUp'),
+    angle: me ? Math.atan2(mouse.y - me.y, mouse.x - me.x) : 0, fire: down.has('mouse'),
+  });
+  addEventListener('keydown', e => { down.add(e.code); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keyup', e => down.delete(e.code));
+  addEventListener('blur', () => down.clear());
+  addEventListener('pointerup', () => down.delete('mouse'));
+  canvas.onpointerdown = () => down.add('mouse');
+  addEventListener('pointermove', e => { const b = canvas.getBoundingClientRect(); mouse = { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height }; });
+
+  const tracers = [];
+  net.on('shot', s => { tracers.push({ ...s, t: 1 }); if (s.target === net.me) shake = 6; });
+
+  function draw() {
+    requestAnimationFrame(draw);
+    const s = net.render();
+    me = s.players[net.me];
+    send();
+    g.setTransform(1, 0, 0, 1, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake); shake *= 0.85;
+    g.clearRect(-9, -9, W + 18, H + 18);
+    g.fillStyle = '#7a4f35'; for (const b of WALLS) { g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 4); g.fill(); }
+    for (const t of tracers) { g.strokeStyle = `rgba(228,87,46,${t.t})`; g.lineWidth = 3; g.beginPath(); g.moveTo(t.x, t.y); g.lineTo(t.x2, t.y2); g.stroke(); t.t -= 0.12; }
+    while (tracers[0]?.t <= 0) tracers.shift();
+    g.textAlign = 'center'; g.font = '600 14px "Segoe UI"';
+    for (const [id, p] of Object.entries(s.players)) {
+      if (p.hp <= 0) continue;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.angle);
+      g.fillStyle = '#2b211a'; g.fillRect(8, -4, 20, 8);
+      g.fillStyle = `hsl(${p.hue} 60% 42%)`; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+      if (id === net.me) { g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); }
+      g.restore();
+      g.fillStyle = '#2b211a55'; g.fillRect(p.x - 20, p.y - 30, 40, 5); g.fillStyle = '#e4572e'; g.fillRect(p.x - 20, p.y - 30, p.hp * 0.4, 5);
+      g.fillStyle = '#2b211a'; g.fillText(`${p.name} ${p.kills}`, p.x, p.y - 36);
+    }
+    status.textContent = away ? 'Reconnecting...' : s.winner ? `${s.players[s.winner]?.name} wins` : me?.hp > 0 ? 'WASD to move, mouse to shoot. First to 15.' : 'You are down. Back in a moment.';
+  }
+  draw();
+</script>
+</html>

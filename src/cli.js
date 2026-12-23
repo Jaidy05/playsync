@@ -1,0 +1,165 @@
+#!/usr/bin/env node
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync, copyFileSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SELF = fileURLToPath(import.meta.url);
+const PKG = join(dirname(SELF), '..');
+const HELP = `playsync: multiplayer for AI-built games
+
+  playsync new <folder>        make a small working multiplayer game
+  playsync init                add AI instructions (AGENTS.md) to this project
+  playsync check [game.js]     play it with bots on bad internet and list the bugs
+  playsync dev [game.js]       run it, with a /playtest page and live reload
+  playsync start [game.js]     run it for real players
+  playsync join <invite link>  send computer players into a room
+
+Options
+  --game <file>   join: the rules file (default: public/game.js)
+  --brain <file>  join: a file that exports a bot(state, me, ctx) function to play with
+  --count <n>     join: how many (default 1)
+  --name <name>   join: what to call them
+  --control <n>   join: play by hand through http://127.0.0.1:<n> (for AI agents)
+  --port <n>      default 3000, or the PORT variable
+  --root <dir>    folder of web files to serve (default: the game file's folder)
+  --json          check: machine-readable report
+  --strict        check: warnings also fail
+  --seed <n>      check: try different random play
+`;
+
+const args = process.argv.slice(2);
+const flags = {}, rest = [];
+for (let i = 0; i < args.length; i++) {
+  if (!args[i].startsWith('--')) { rest.push(args[i]); continue; }
+  const k = args[i].slice(2);
+  if (['json', 'strict', 'dev', 'child', 'help'].includes(k)) flags[k] = true;
+  else if (['port', 'root', 'seed', 'game', 'brain', 'count', 'name', 'control'].includes(k) && args[i + 1] !== undefined) flags[k] = args[++i];
+  else quit(`Unknown option ${args[i]}\n\n${HELP}`);
+}
+const [command, target] = rest;
+
+function quit(message) { console.error(message); process.exit(2); }
+
+// Most AI tools read AGENTS.md by themselves. These two look for their own file.
+function pointers(dir, file) {
+  for (const f of ['CLAUDE.md', 'GEMINI.md']) {
+    if (existsSync(join(dir, f))) console.log(`${f} is already here, so I left it alone. Add this line to it: @${file}`);
+    else writeFileSync(join(dir, f), `@${file}\n`);
+  }
+}
+
+function findGame() {
+  for (const f of target ? [target] : ['public/game.js', 'game.js', 'src/game.js']) if (existsSync(f)) return resolve(f);
+  quit(target ? `There is no file at ${target}` : 'No game file found. Expected public/game.js, or name one: playsync check path/to/game.js');
+}
+
+if (!command || flags.help) { console.log(HELP); process.exit(command || flags.help ? 0 : 2); }
+
+if (command === 'check') {
+  const file = findGame();
+  if (!flags.child) {
+    // A separate process, so an endless loop in the game can't hang the check.
+    const r = spawnSync(process.execPath, [SELF, 'check', file, '--child', ...args.filter(a => a !== 'check' && a !== target)], { stdio: 'inherit', timeout: 120_000 });
+    if (r.error?.code === 'ETIMEDOUT') {
+      const f = { level: 'error', id: 'hang', title: 'The check did not finish within 2 minutes', fix: 'Look for a loop that never ends, or a state that grows every tick.' };
+      console.log(flags.json ? JSON.stringify({ ok: false, errors: 1, warnings: 0, scenarios: [], findings: [f] }, null, 2) : `ERROR [hang] ${f.title}\n  fix:   ${f.fix}`);
+      process.exit(1);
+    }
+    process.exit(r.status ?? 1);
+  }
+  const { check, formatReport } = await import('./check.js');
+  let report;
+  try {
+    const { loadGame } = await import('./load.js');
+    const { startCoverage } = await import('./coverage.js');
+    const missed = startCoverage(file);
+    const def = await loadGame(file);
+    report = check(def, { seed: Number(flags.seed) || 1, gameFile: file });
+    report.untestedLines = missed();
+  } catch (e) {
+    const f = { level: 'error', id: 'cannot-load', count: 1, title: `Could not load the game: ${e.message.replace(/^playsync: /, '')}`, where: relative('.', file), fix: e.fix || 'Correct the game object, following AGENTS.md.' };
+    report = { game: basename(file), ok: false, errors: 1, warnings: 0, scenarios: [], findings: [f] };
+  }
+  console.log(flags.json ? JSON.stringify(report, null, 2) : formatReport(report));
+  process.exitCode = report.ok && !(flags.strict && report.warnings) ? 0 : 1;
+} else if (command === 'start' || (command === 'dev' && flags.child)) {
+  const file = findGame();
+  const { startServer } = await import('./server.js');
+  const port = Number(flags.port ?? process.env.PORT ?? 3000);
+  try {
+    const s = await startServer({ gameFile: file, root: flags.root, port, dev: command === 'dev' });
+    console.log(`${s.game.name} is running at http://localhost:${s.port}`);
+    if (command === 'dev') {
+      const { localAddress } = await import('./server.js');
+      console.log(`Playtest alone:  http://localhost:${s.port}/playtest`);
+      if (localAddress()) console.log(`On your Wi-Fi:   http://${localAddress()}:${s.port}`);
+    }
+    if (process.send) process.on('disconnect', () => process.exit(0)); // the dev command was closed
+    for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => s.close().then(() => process.exit(0)));
+  } catch (e) {
+    console.error(e.code === 'EADDRINUSE' ? `Port ${port} is already in use. Try --port ${port + 1}` : e.stack);
+    process.exit(e.code === 'EADDRINUSE' ? 3 : 1);
+  }
+} else if (command === 'dev') {
+  const file = findGame();
+  let child, timer, restarting = false;
+  const run = () => {
+    child = spawn(process.execPath, [SELF, 'dev', file, '--child', ...args.filter(a => a !== 'dev' && a !== target)], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'] });
+    child.on('exit', code => {
+      if (restarting) { restarting = false; run(); }
+      else if (code === 3) process.exit(1);
+      else if (code) { child = null; console.log('Stopped. Waiting for you to save a fix...'); }
+    });
+  };
+  run();
+  const changed = (_, name) => {
+    if (name && /node_modules|(^|[\\/])\.|~$/.test(name)) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (child) { restarting = true; child.kill(); } else run(); }, 150);
+  };
+  for (const dir of new Set([dirname(file), resolve(flags.root || dirname(file))])) watch(dir, { recursive: true }, changed);
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { restarting = false; child?.kill(); process.exit(0); });
+} else if (command === 'join') {
+  if (!/^https?:/.test(target || '')) quit('Give the invite link: playsync join "http://localhost:3000/?room=ABCDE"');
+  const link = new URL(target), room = link.searchParams.get('room');
+  if (!room) quit('That link has no ?room= in it. Copy it with the invite button.');
+  const file = ['public/game.js', 'game.js', flags.game].findLast(f => f && existsSync(f));
+  if (!file) quit('Name the rules file: --game path/to/game.js');
+  const { loadGame } = await import('./load.js');
+  const { joinRoom } = await import('./join.js');
+  const def = await loadGame(resolve(file));
+  const brain = flags.brain ? await loadGame(resolve(flags.brain)) : null;
+  if (flags.brain && typeof brain !== 'function') quit('The brain file must `export default function (state, me, ctx) { return { input, actions }; }`');
+  if (flags.control) {
+    const { controlRoom } = await import('./control.js');
+    controlRoom(def, { server: link.origin, room, name: flags.name || 'AI', port: Number(flags.control), log: console.log });
+  }
+  const count = flags.control ? 0 : Math.max(1, Math.min(16, Number(flags.count) || 1));
+  for (let i = 0; i < count; i++) {
+    const name = flags.name ? flags.name + (count > 1 ? ` ${i + 1}` : '') : `Bot ${i + 1}`;
+    joinRoom(def, { server: link.origin, room, name, brain, log: m => console.log(`${name}: ${m}`) });
+  }
+} else if (command === 'new') {
+  if (!target) quit('Name a folder: playsync new my-game');
+  const dir = resolve(target);
+  if (existsSync(dir) && readdirSync(dir).length) quit(`${target} already has files in it.`);
+  mkdirSync(dir, { recursive: true });
+  cpSync(join(PKG, 'template'), dir, { recursive: true });
+  copyFileSync(join(PKG, 'AGENTS.md'), join(dir, 'AGENTS.md'));
+  pointers(dir, 'AGENTS.md');
+  const name = basename(dir).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'my-game';
+  writeFileSync(join(dir, 'package.json'), `${JSON.stringify({
+    name, private: true, type: 'module',
+    scripts: { dev: 'playsync dev', check: 'playsync check', start: 'playsync start' },
+    dependencies: {},
+  }, null, 2)}\n`);
+  console.log(`Made ${target}. Next, inside that folder:\n  npm install github:Jaidy05/playsync\n  npm run check\n  npm run dev`);
+} else if (command === 'init') {
+  const text = readFileSync(join(PKG, 'AGENTS.md'), 'utf8');
+  const file = existsSync('AGENTS.md') ? 'PLAYSYNC.md' : 'AGENTS.md';
+  if (existsSync(file)) quit(`${file} is already here.`);
+  writeFileSync(file, text);
+  pointers('.', file);
+  console.log(`Wrote ${file}. Ask your AI: "Read ${file}, then make this game multiplayer."`);
+} else quit(`Unknown command "${command}"\n\n${HELP}`);

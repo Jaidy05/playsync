@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coin Dash</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 10px; background: #f3efe6; color: #27231c; font: 16px system-ui, sans-serif; }
+  canvas { width: min(96vw, 800px); background: #fffdf8; border-radius: 10px; touch-action: none; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  button { font: inherit; padding: 6px 12px; border: 0; border-radius: 8px; background: #27231c; color: #fff; cursor: pointer; }
+</style>
+<header><span id="status">Connecting...</span><button id="invite">Invite friends</button></header>
+<canvas width="800" height="500"></canvas>
+<script type="module">
+  import { connect } from '/playsync/client.js';
+  import game from './game.js';
+
+  const status = document.querySelector('#status');
+  const canvas = document.querySelector('canvas'), g = canvas.getContext('2d');
+
+  const net = await connect(game).catch(e => { status.textContent = e.message; throw e; });
+  const showRoom = () => { status.textContent = `Room ${net.room}`; };
+  showRoom();
+  net.on('disconnected', () => { status.textContent = 'Reconnecting...'; });
+  net.on('reconnected', showRoom);
+  document.querySelector('#invite').onclick = async e => {
+    if (await net.invite() === 'copied') e.target.textContent = 'Copied';
+  };
+
+  const down = new Set();
+  const send = () => {
+    const has = (...keys) => keys.some(k => down.has(k));
+    net.setInput({
+      x: has('ArrowRight', 'KeyD') - has('ArrowLeft', 'KeyA'),
+      y: has('ArrowDown', 'KeyS') - has('ArrowUp', 'KeyW'),
+    });
+  };
+  addEventListener('keydown', e => { down.add(e.code); send(); if (e.code.startsWith('Arrow')) e.preventDefault(); });
+  addEventListener('keyup', e => { down.delete(e.code); send(); });
+  addEventListener('blur', () => { down.clear(); send(); });
+  // Touch: drag away from your player to move.
+  canvas.onpointermove = canvas.onpointerdown = e => {
+    if (!e.buttons) return;
+    const box = canvas.getBoundingClientRect(), p = net.state.players[net.me];
+    const dx = (e.clientX - box.left) * 800 / box.width - p.x, dy = (e.clientY - box.top) * 500 / box.height - p.y;
+    const d = Math.hypot(dx, dy);
+    net.setInput(d < 10 ? { x: 0, y: 0 } : { x: dx / d, y: dy / d });
+  };
+  addEventListener('pointerup', send);
+
+  function draw() {
+    const state = net.render(); // smoothed for drawing
+    g.clearRect(0, 0, 800, 500);
+    g.fillStyle = '#e0a100';
+    g.beginPath(); g.arc(state.coin.x, state.coin.y, 12, 0, 7); g.fill();
+    g.textAlign = 'center'; g.font = '14px system-ui';
+    for (const [id, p] of Object.entries(state.players)) {
+      g.fillStyle = `hsl(${p.hue} 65% 45%)`;
+      g.beginPath(); g.arc(p.x, p.y, 16, 0, 7); g.fill();
+      if (id === net.me) { g.lineWidth = 3; g.strokeStyle = '#27231c'; g.stroke(); }
+      g.fillStyle = '#27231c';
+      g.fillText(`${p.name}: ${p.score}`, p.x, p.y - 24);
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+</script>
+</html>

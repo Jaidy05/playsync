@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Straight Face</title>
+<style>
+  :root { --ink: #1d1830; --panel: #2a2343; --line: #4a406e; --bone: #f4ecdc; --dim: #b9b0d0; --red: #e2513a; --gold: #f2b84b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--ink) repeating-linear-gradient(45deg, transparent 0 11px, #ffffff06 11px 12px); color: var(--bone); font: 16px/1.4 system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; padding: 12px 12px 0; display: flex; flex-direction: column; gap: 12px; min-height: 100dvh; }
+  [hidden] { display: none !important; }
+  h1, h2, .serif { font-family: Georgia, 'Times New Roman', serif; }
+  h1 { margin: 0; font-size: 24px; font-style: italic; }
+  h2 { margin: 0; font-size: 22px; }
+  p { margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  button, input { font: inherit; min-height: 48px; border-radius: 10px; }
+  button { border: 2px solid var(--bone); background: transparent; color: var(--bone); padding: 8px 16px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
+  button:disabled { opacity: .35; cursor: default; }
+  button.main { background: var(--bone); color: var(--ink); }
+  button.liar { background: var(--red); border-color: var(--red); color: #fff; font: italic 700 22px Georgia, serif; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  input { width: 100%; min-width: 0; border: 2px solid var(--line); background: var(--ink); color: var(--bone); padding: 8px 12px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .row > button.small { flex: 0 0 auto; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .dim { color: var(--dim); }
+  .notice { background: var(--gold); color: var(--ink); border-radius: 10px; padding: 10px 12px; font-weight: 700; }
+  #seats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .seat { background: var(--panel); border: 2px solid var(--line); border-radius: 12px; padding: 8px; text-align: center; font-size: 14px; }
+  .seat b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .seat.turn { border-color: var(--gold); background: #4a3a3a; box-shadow: 0 0 0 3px #f2b84b55; }
+  .seat.out { opacity: .45; }
+  .pips { display: flex; justify-content: center; gap: 4px; margin: 4px 0; }
+  .pips i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--red); }
+  .pips i.on { background: var(--red); }
+  #table { align-items: center; text-align: center; }
+  .rank { font: 700 40px/1 Georgia, serif; color: var(--gold); }
+  .cards { display: flex; justify-content: center; gap: 6px; }
+  .card { flex: 1 1 0; min-width: 0; max-width: 76px; aspect-ratio: 5 / 7; border-radius: 9px; background: var(--bone); color: var(--ink); border: 3px solid var(--bone); display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 32px/1 Georgia, serif; padding: 0; min-height: 80px; }
+  .card small { font: 700 11px/1.2 system-ui, sans-serif; margin-top: 6px; text-transform: uppercase; }
+  .card.wild { color: #b02f1c; font-size: 18px; }
+  .card.back { flex: 0 0 40px; min-height: 56px; background: var(--red) repeating-linear-gradient(-45deg, transparent 0 4px, #ffffff30 4px 6px); }
+  .card.shown { flex: 0 0 48px; min-height: 66px; font-size: 24px; }
+  .card.shown.wild { font-size: 13px; }
+  .card.bad { border-color: var(--red); box-shadow: 0 0 0 2px var(--red); }
+  #hand .card { transition: transform .12s; }
+  #hand .card[aria-pressed="true"] { transform: translateY(-10px); border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold); }
+  #hand .card:disabled { opacity: .75; }
+  #reveal { text-align: center; }
+  #reveal.fresh { animation: flip .5s ease-out; border-color: var(--gold); }
+  @keyframes flip { from { transform: scale(.9); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  #dock { position: sticky; bottom: 0; margin: auto -12px 0; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--ink); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; text-align: center; }
+  #status { font-weight: 700; font-size: 18px; }
+  #status.mine { color: var(--gold); }
+  #toast { position: fixed; left: 12px; right: 12px; top: 12px; max-width: 496px; margin: auto; text-align: center; z-index: 2; }
+</style>
+<main>
+  <header><h1>Straight Face</h1><button id="invite" hidden>Invite friends</button></header>
+  <p id="banner" class="notice" role="alert">Connecting...</p>
+  <input id="link" readonly hidden aria-label="Invite link">
+  <p id="toast" class="notice" role="alert" hidden></p>
+
+  <section id="winner" class="panel" hidden>
+    <h2 id="winnerText"></h2>
+    <button id="again" class="main">Play again</button>
+  </section>
+
+  <form id="nameForm" class="row">
+    <input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" autocomplete="nickname">
+    <button class="small">Save name</button>
+  </form>
+
+  <section id="lobby" class="panel" hidden>
+    <h2>Waiting for players</h2>
+    <p class="dim">2 to 6 play. Send friends the invite link.</p>
+    <div id="roster"></div>
+    <button id="start" class="main"></button>
+    <p class="dim">On your turn, put 1 to 3 cards face down and claim they match the round's rank. Jokers match anything. The next player can play on, or call you a liar. Whoever is wrong loses a life. You have 3.</p>
+  </section>
+
+  <div id="seats" hidden></div>
+
+  <section id="reveal" class="panel" hidden aria-live="polite">
+    <p id="verdict"></p>
+    <div id="shown" class="cards"></div>
+    <p id="penalty" class="serif"></p>
+  </section>
+
+  <section id="table" class="panel" hidden>
+    <p class="dim">This round everyone claims</p>
+    <p id="rank" class="rank"></p>
+    <div id="pile" class="cards"></div>
+    <p id="claim"></p>
+  </section>
+
+  <div id="dock" hidden>
+    <p id="status" aria-live="polite"></p>
+    <div id="hand" class="cards"></div>
+    <div id="buttons" class="row">
+      <button id="call" class="liar">Liar!</button>
+      <button id="play" class="main"></button>
+    </div>
+  </div>
+</main>
+<script type="module">
+  import { connect } from '/playsync/client.js';
+  import game from './game.js';
+
+  const $ = id => document.getElementById(id);
+  const PLURAL = { A: 'Aces', K: 'Kings', Q: 'Queens' };
+  const ONE = { A: 'Ace', K: 'King', Q: 'Queen' };
+  const claimed = (count, rank) => `${count} ${count === 1 ? ONE[rank] : PLURAL[rank]}`;
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const card = (rank, className = '', tag = 'div') => {
+    const node = el(tag, `card ${className} ${rank === 'J' ? 'wild' : ''}`, rank === 'J' ? 'Joker' : rank);
+    if (rank === 'J') node.append(el('small', '', 'wild'));
+    return node;
+  };
+  const storage = {
+    get: () => { try { return localStorage.getItem('straight-face-name'); } catch { return null; } },
+    set: v => { try { localStorage.setItem('straight-face-name', v); } catch {} },
+  };
+
+  const saved = storage.get();
+  const net = await connect(game, saved ? { name: saved } : {}).catch(error => {
+    $('banner').textContent = `Could not join: ${error.message}`;
+    throw error;
+  });
+
+  const picked = new Set();
+  let handKey = '', last = '', revealRound = null, toastTimer;
+
+  function toast(text) {
+    $('toast').textContent = text;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3000);
+  }
+
+  function render() {
+    const s = net.state, me = s.players[net.me];
+    const online = Object.fromEntries(net.players.map(p => [p.id, p.connected]));
+    const signature = JSON.stringify([s, online, net.connected, [...picked]]);
+    if (signature === last) return;
+    last = signature;
+
+    $('banner').hidden = net.connected && !!me;
+    $('banner').textContent = !net.connected ? 'Connection lost. Reconnecting...' : 'You lost your seat. Reload the page to rejoin.';
+    $('invite').hidden = false;
+    $('lobby').hidden = s.phase !== 'lobby';
+    $('nameForm').hidden = s.phase === 'play' || !me;
+    $('winner').hidden = s.phase !== 'over';
+    $('seats').hidden = s.phase === 'lobby';
+    $('table').hidden = s.phase !== 'play';
+    $('dock').hidden = s.phase !== 'play' || !me;
+
+    const enough = s.order.length >= 2;
+    $('start').disabled = !enough || !net.connected;
+    $('start').textContent = enough ? `Start with ${s.order.length} players` : 'Need 1 more player';
+    $('roster').replaceChildren(...s.order.map(id => el('p', '',
+      `${s.players[id].name}${id === net.me ? ' (you)' : ''}${online[id] === false ? ', away' : ''}`)));
+    if (me && document.activeElement !== $('name') && saved !== null) $('name').value = me.name;
+
+    $('seats').replaceChildren(...s.order.map(id => {
+      const p = s.players[id];
+      const held = id === net.me ? p.held.length : p.held;
+      const seat = el('div', `seat${s.turn === id ? ' turn' : ''}${p.lives === 0 ? ' out' : ''}`);
+      const pips = el('div', 'pips');
+      pips.setAttribute('aria-label', `${p.lives} lives`);
+      for (let i = 0; i < 3; i++) pips.append(el('i', i < p.lives ? 'on' : ''));
+      const note = online[id] === false ? 'away' : p.lives === 0 ? 'out' : s.phase === 'over' ? 'winner' : `${held} card${held === 1 ? '' : 's'}`;
+      seat.append(el('b', '', id === net.me ? 'You' : p.name), pips, el('span', 'dim', note));
+      return seat;
+    }));
+
+    const r = s.reveal;
+    $('reveal').hidden = !r || s.phase === 'lobby';
+    if (r && r.round !== revealRound) {
+      revealRound = r.round;
+      $('verdict').textContent = `${r.caller} called ${r.player} a liar. ${r.honest ? 'It was true.' : 'It was a bluff.'}`;
+      $('shown').replaceChildren(...r.cards.map(c => card(c, `shown${c === r.rank || c === 'J' ? '' : ' bad'}`)));
+      $('penalty').textContent = r.out ? `${r.loser} is out of the game.` : `${r.loser} loses a life.`;
+      $('reveal').classList.remove('fresh');
+      void $('reveal').offsetWidth;
+      $('reveal').classList.add('fresh');
+    }
+
+    if (s.phase === 'over') {
+      const won = me && me.lives > 0;
+      $('winnerText').textContent = won ? 'You win. Nice poker face.' : `${s.winner} wins.`;
+      $('again').disabled = !enough || !net.connected;
+      $('again').textContent = enough ? 'Play again' : 'Invite someone to play again';
+    }
+
+    if (s.phase !== 'play') return;
+
+    const myTurn = s.turn === net.me && net.connected;
+    const lp = s.lastPlay;
+    $('rank').textContent = PLURAL[s.rank];
+    $('pile').replaceChildren(...Array.from({ length: lp ? lp.count : 0 }, () => el('div', 'card back')));
+    $('claim').textContent = lp
+      ? `${lp.by === net.me ? 'You' : s.players[lp.by].name} played ${lp.count} face down: "${claimed(lp.count, s.rank)}".`
+      : 'New hand dealt. Nothing played yet.';
+
+    if (!me) return;
+    const key = `${s.round}:${me.held.length}`;
+    if (key !== handKey) { handKey = key; picked.clear(); }
+
+    const out = me.lives === 0;
+    $('status').className = myTurn ? 'mine' : '';
+    $('status').textContent = out ? 'You are watching. You are dealt in next game.'
+      : !myTurn ? `Waiting for ${s.players[s.turn].name}`
+      : !lp ? `Your turn: pick 1 to 3 cards to claim as ${PLURAL[s.rank]}`
+      : `Your turn. ${s.players[lp.by].name} claims ${claimed(lp.count, s.rank)}: ${me.held.length ? 'call it, or play on' : 'you have no cards, so call it'}`;
+    $('buttons').hidden = out;
+
+    $('hand').replaceChildren(...me.held.map((rank, i) => {
+      const button = card(rank, '', 'button');
+      button.setAttribute('aria-pressed', picked.has(i));
+      button.setAttribute('aria-label', rank === 'J' ? 'Joker, wild' : ONE[rank]);
+      button.disabled = !myTurn;
+      button.onclick = () => {
+        if (picked.has(i)) picked.delete(i);
+        else if (picked.size < 3) picked.add(i);
+        else return toast('3 cards at most');
+        render();
+        $('hand').children[i]?.focus();
+      };
+      return button;
+    }));
+
+    $('call').disabled = !myTurn || !lp;
+    $('play').disabled = !myTurn || !picked.size;
+    $('play').textContent = picked.size ? `Claim ${claimed(picked.size, s.rank)}` : 'Pick cards';
+  }
+
+  $('call').onclick = () => net.act('call');
+  $('play').onclick = () => net.act('play', { cards: [...picked], round: net.state.round });
+  $('start').onclick = $('again').onclick = () => net.act('start');
+  $('nameForm').onsubmit = e => {
+    e.preventDefault();
+    const name = $('name').value.trim();
+    if (!name) return toast('Type a name first');
+    storage.set(name);
+    net.act('rename', name);
+    $('name').blur();
+    toast('Name saved');
+  };
+  $('invite').onclick = async () => {
+    // Share sheet on phones, else clipboard, else show the link to copy by hand.
+    if (navigator.share) {
+      try { return await navigator.share({ title: 'Straight Face', url: net.shareUrl }); }
+      catch (e) { if (e.name === 'AbortError') return; }
+    }
+    try {
+      await navigator.clipboard.writeText(net.shareUrl);
+      toast('Invite link copied');
+    } catch {
+      $('link').hidden = false;
+      $('link').value = net.shareUrl;
+      $('link').select();
+    }
+  };
+
+  net.on('change', render);
+  net.on('reject', ({ reason }) => toast(reason));
+  net.on('disconnected', render);
+  net.on('reconnected', render);
+  setInterval(render, 1000); // picks up friends going away or coming back
+  render();
+</script>
+</html>

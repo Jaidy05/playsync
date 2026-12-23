@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Lantern Climb</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: #10202b; color: #f4e9d2; font: 600 15px ui-rounded, "Trebuchet MS", sans-serif; touch-action: none; user-select: none; }
+  header { width: min(98vw, 960px); display: flex; justify-content: space-between; align-items: center; padding: 0 6px; }
+  canvas { width: min(98vw, 960px, calc((100dvh - 60px) * 1.777)); border-radius: 12px; }
+  button { font: inherit; color: #10202b; background: #ffc65c; border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  nav { display: none; width: 98vw; justify-content: space-between; }
+  nav button { width: 76px; height: 64px; background: #29485a; color: #f4e9d2; }
+  @media (pointer: coarse) { nav { display: flex; } }
+</style>
+<header><span id="status">Connecting...</span><button id="invite">Invite friends</button></header>
+<canvas width="960" height="540"></canvas>
+<nav><span><button data-k="ArrowLeft">Left</button> <button data-k="ArrowRight">Right</button></span><button data-k="Space">Jump</button></nav>
+<script type="module">
+  import { connect } from '/playsync/client.js';
+  import game, { PW, PH, LANTERN } from './game.js';
+  const $ = s => document.querySelector(s), status = $('#status'), g = $('canvas').getContext('2d');
+  const net = await connect(game).catch(e => { status.textContent = e.message; throw e; });
+  let away = false;
+  net.on('disconnected', () => { away = true; });
+  net.on('reconnected', () => { away = false; });
+  $('#invite').onclick = async e => { if (await net.invite() === 'copied') e.target.textContent = 'Link copied'; };
+
+  const down = new Set(), has = (...k) => k.some(x => down.has(x));
+  const send = () => net.setInput({ move: has('ArrowRight', 'KeyD') - has('ArrowLeft', 'KeyA'), jump: has('Space', 'ArrowUp', 'KeyW') });
+  addEventListener('keydown', e => { down.add(e.code); send(); if (/Arrow|Space/.test(e.code)) e.preventDefault(); });
+  addEventListener('keyup', e => { down.delete(e.code); send(); });
+  addEventListener('blur', () => { down.clear(); send(); });
+  for (const b of document.querySelectorAll('[data-k]')) {
+    b.onpointerdown = e => { b.setPointerCapture(e.pointerId); down.add(b.dataset.k); send(); };
+    b.onpointerup = b.onpointercancel = () => { down.delete(b.dataset.k); send(); };
+  }
+  const puffs = [];
+  net.on('stomp', p => puffs.push({ ...p, t: 1 }));
+
+  const box = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, r); g.fill(); };
+  function draw() {
+    requestAnimationFrame(draw);
+    const s = net.render();
+    status.textContent = away ? 'Reconnecting...' : s.winner && s.players[s.winner] ? `${s.players[s.winner].name} lit the lantern!` : `Round ${s.round}. First to the lantern wins.`;
+    g.fillStyle = '#18303f'; g.fillRect(0, 0, 960, 540);
+    const glow = g.createRadialGradient(LANTERN.x, LANTERN.y, 4, LANTERN.x, LANTERN.y, s.winner ? 420 : 130);
+    glow.addColorStop(0, '#ffc65caa'); glow.addColorStop(1, '#ffc65c00');
+    g.fillStyle = glow; g.fillRect(0, 0, 960, 540);
+    box(LANTERN.x - 10, LANTERN.y - 14, 20, 28, 6, '#ffc65c');
+    for (const p of s.solid) box(p.x, p.y, p.w, p.h, 5, '#3d6377');
+    for (const p of Object.values(s.moving)) box(p.x, p.y, p.w, p.h, 5, '#c97b4a');
+    g.textAlign = 'center'; g.font = '600 13px "Trebuchet MS"';
+    for (const [id, p] of Object.entries(s.players)) {
+      const squash = p.stunned ? 0.65 : 1, h = PH * squash, top = p.y + PH / 2 - h;
+      box(p.x - PW / 2, top, PW, h, 8, `hsl(${p.hue} 70% 62%)`);
+      g.fillStyle = '#10202b'; g.fillRect(p.x + p.face * 5 - 5, top + 8, 3, 5); g.fillRect(p.x + p.face * 5 + 2, top + 8, 3, 5);
+      g.fillStyle = id === net.me ? '#ffc65c' : '#f4e9d2'; g.fillText(`${p.name} ${p.wins}`, p.x, top - 8);
+    }
+    for (const p of puffs) { p.t -= 0.04; g.strokeStyle = `rgba(244,233,210,${Math.max(0, p.t)})`; g.lineWidth = 3; g.beginPath(); g.arc(p.x, p.y, (1 - p.t) * 40 + 8, 0, 7); g.stroke(); }
+    while (puffs[0]?.t <= 0) puffs.shift();
+  }
+  draw();
+</script>
+</html>

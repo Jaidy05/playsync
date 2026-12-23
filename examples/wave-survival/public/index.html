@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Night Swarm</title>
+<style>
+  body { margin:0; background:#0b0d12; color:#e9edf5; font-family:system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:12px; }
+  #wrap { position:relative; }
+  canvas { background:#131722; border-radius:8px; display:block; width:min(96vw, calc((100vh - 90px) * 1.5), 900px); }
+  #over { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:none; text-align:center; background:#000a; padding:30px; border-radius:12px; }
+  #bar { display:flex; gap:16px; align-items:center; font-size:14px; }
+  #bar button { font:inherit; padding:6px 12px; border-radius:6px; border:0; background:#6ea8fe; color:#0b0d12; cursor:pointer; }
+  #players { list-style:none; margin:0; padding:0; display:flex; gap:14px; flex-wrap:wrap; }
+  #status { color:#ffb86b; min-height:1em; font-size:14px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="900" height="600"></canvas>
+  <div id="over">
+    <h1>You died</h1>
+    <p id="final"></p>
+    <button id="again">Play again</button>
+  </div>
+</div>
+<div id="bar">
+  <button id="invite">Copy invite link</button>
+  <ul id="players"></ul>
+</div>
+<div id="status"></div>
+<p style="font-size:13px;color:#8a93a6;margin:0">WASD move · mouse aim, hold to fire · Space dash</p>
+
+<script type="module">
+import { connect } from '/playsync/client.js';
+import game from './game.js';
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+const playersEl = document.getElementById('players');
+const overEl = document.getElementById('over');
+const finalEl = document.getElementById('final');
+
+const COLORS = ['#6ea8fe', '#ffb86b', '#c792ea', '#7ee787', '#ff7b9c', '#f0e68c', '#5fd3e0', '#ffa6f0'];
+function colorFor(id) {
+  let h = 0;
+  for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return COLORS[h % COLORS.length];
+}
+
+function setStatus(text) { statusEl.textContent = text; }
+
+// Name: remembered on this device so a reload keeps the same seat.
+const name = new URLSearchParams(location.search).get('name') || '';
+
+let net;
+try {
+  net = await connect(game, { name });
+} catch (err) {
+  setStatus(`Could not join: ${err.message}`);
+  throw err;
+}
+
+function renderPlayers() {
+  playersEl.replaceChildren();
+  for (const p of net.players) {
+    const li = document.createElement('li');
+    li.textContent = p.name + (p.id === net.me ? ' (you)' : '') + (p.connected ? '' : ' (reconnecting)');
+    li.style.color = colorFor(p.id);
+    playersEl.append(li);
+  }
+}
+
+document.getElementById('invite').addEventListener('click', async (e) => {
+  try {
+    await navigator.clipboard.writeText(net.shareUrl);
+    e.target.textContent = 'Link copied';
+  } catch {
+    prompt('Invite link', net.shareUrl);
+  }
+});
+
+document.getElementById('again').addEventListener('click', () => net.act('restart'));
+
+net.on('change', () => renderPlayers());
+net.on('reject', ({ reason }) => setStatus(reason));
+net.on('disconnected', () => setStatus('Connection lost, trying to reconnect...'));
+net.on('reconnected', () => setStatus(''));
+
+// Effects: the server tells us when an enemy dies. Drawing them is up to the page.
+const particles = [];
+function burst(x, y, color) {
+  for (let i = 0; i < 10; i++) {
+    particles.push({ x, y, vx: Math.random() * 6 - 3, vy: Math.random() * 6 - 3, life: 30, color });
+  }
+}
+net.on('kill', ({ x, y, brute }) => burst(x, y, brute ? '#b5446e' : '#ff6b6b'));
+
+// Controls: the page only reports what is held. The server decides everything.
+const keys = new Set();
+const mouse = { x: 450, y: 300, down: false };
+let lastInput = '';
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (!e.repeat) net.act('dash');
+    return;
+  }
+  keys.add(e.key.toLowerCase());
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+canvas.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect();
+  mouse.x = (e.clientX - r.left) * canvas.width / r.width;
+  mouse.y = (e.clientY - r.top) * canvas.height / r.height;
+});
+canvas.addEventListener('mousedown', () => { mouse.down = true; });
+addEventListener('mouseup', () => { mouse.down = false; });
+
+function sendInput() {
+  const s = net.render();
+  const me = s && s.players ? s.players[net.me] : null;
+  let aim = me ? Math.atan2(mouse.y - me.y, mouse.x - me.x) : 0;
+  aim = Math.round(Math.max(-3.15, Math.min(3.15, aim)) * 100) / 100;
+  const input = {
+    left: keys.has('a') || keys.has('arrowleft'),
+    right: keys.has('d') || keys.has('arrowright'),
+    up: keys.has('w') || keys.has('arrowup'),
+    down: keys.has('s') || keys.has('arrowdown'),
+    fire: mouse.down,
+    aim,
+  };
+  const json = JSON.stringify(input);
+  if (json !== lastInput) {
+    net.setInput(input);
+    lastInput = json;
+  }
+}
+
+function drawDot(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function draw(s) {
+  ctx.clearRect(0, 0, 900, 600);
+  for (const g of Object.values(s.gems)) drawDot(g.x, g.y, 4, '#4dd4ac');
+  for (const b of Object.values(s.bullets)) drawDot(b.x, b.y, 4, '#ffd866');
+  for (const e of Object.values(s.enemies)) drawDot(e.x, e.y, e.r, e.type === 'brute' ? '#b5446e' : '#ff6b6b');
+
+  for (const [id, p] of Object.entries(s.players)) {
+    ctx.globalAlpha = p.dead ? 0.3 : 1;
+    drawDot(p.x, p.y, 14, colorFor(id));
+    ctx.fillStyle = '#e9edf5';
+    ctx.font = '12px system-ui';
+    ctx.fillText(p.name, p.x - 20, p.y - 20);
+    ctx.globalAlpha = 1;
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx; p.y += p.vy; p.life--;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    drawDot(p.x, p.y, 2, p.color);
+  }
+
+  const me = s.players[net.me];
+  ctx.fillStyle = '#e9edf5';
+  ctx.font = '16px system-ui';
+  const hp = me ? Math.ceil(me.hp) : 0;
+  const level = me ? me.level : 1;
+  const score = me ? me.score : 0;
+  ctx.fillText(`HP ${hp}   Level ${level}   Score ${score}   Wave ${s.wave}`, 16, 26);
+}
+
+function frame() {
+  sendInput();
+  const s = net.render();
+  const st = net.state;
+  if (s && s.players) draw(s);
+  if (st) {
+    const me = st.players[net.me];
+    const over = !!st.over;
+    overEl.style.display = over ? 'block' : 'none';
+    if (over) finalEl.textContent = `Wave ${st.finalWave}, score ${me ? me.score : 0}`;
+  }
+  requestAnimationFrame(frame);
+}
+
+renderPlayers();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

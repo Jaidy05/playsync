@@ -1,0 +1,43 @@
+{
+  "name": "playsync",
+  "version": "0.1.0",
+  "description": "Multiplayer for AI-built games: write one rules file, get rooms, netcode and an automatic multiplayer tester.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "playsync": "src/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/client.js"
+    },
+    "./client": {
+      "types": "./src/index.d.ts",
+      "default": "./src/client.js"
+    },
+    "./server": "./src/server.js",
+    "./check": "./src/check.js"
+  },
+  "files": [
+    "src",
+    "template",
+    "docs",
+    "AGENTS.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Jaidy05/playsync.git"
+  }
+}

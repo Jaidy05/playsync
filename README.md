@@ -1,0 +1,58 @@
+# playsync
+
+**Multiplayer for AI-built games.** Your AI writes the game's rules in one file. playsync handles rooms, syncing, lag, reconnecting and cheating clients, then *plays the game with bots on bad internet* and tells the AI what is broken.
+
+AI is good at single-player games because it can reason about one screen. Multiplayer bugs only appear with several people, real delay and someone's wifi dropping, which an AI cannot see. `playsync check` shows it.
+
+```
+$ npx playsync check
+
+  ok    one player alone
+  FAIL  normal internet
+  FAIL  joining, dropping and leaving
+
+ERROR [secret-leak] Every player's device receives state.players.<player>.hand
+  what:  Player 1 was sent ["K","7","7"]. Hiding it on screen is not enough...
+  fix:   Add secret: ['players.*.hand'] to the game, and playsync will hide it from everyone but its owner.
+
+ERROR [waiting-for-ghost] state.turn still points to a player who left
+  what:  Everyone else would wait for them forever.
+  fix:   In leave(), pass it to the next player.
+```
+
+## Use it with any AI
+
+In your game's folder:
+
+```
+npm install github:Jaidy05/playsync
+npx playsync init
+```
+
+Then tell your AI: **"Read AGENTS.md, then make this game multiplayer."**
+
+[AGENTS.md](AGENTS.md) is the full guide, for people as well as AIs. `init` also adds small pointer files for tools that look for their own file name. Nothing in it depends on which AI you use.
+
+## Commands
+
+| | |
+|---|---|
+| `playsync new my-game` | A small working game to start from |
+| `playsync check` | Find multiplayer bugs. Takes seconds, exits 1 on errors, `--json` for tools |
+| `playsync dev` | Run it. `/playtest` shows up to 4 players side by side with adjustable lag and bots |
+| `playsync start` | Run it for real players |
+
+## How it works
+
+The server runs the rules and has the final say. Each player's device runs the same rules a moment ahead, so controls feel instant, and quietly corrects itself when the server disagrees. Secrets and their random seed stay on the server.
+
+## Limits
+
+- JavaScript games in the browser. Not Unity, Godot, Unreal or Roblox.
+- Rooms of up to roughly 16 players. It is not for MMOs.
+- One server process. Rooms live in memory and end if it restarts. No accounts or saved progress.
+- `check` tests the rules, not the page. A pass does not mean the game looks right or is fun.
+
+## Working on playsync
+
+`npm test`. Every bug `check` claims to find has a deliberately broken game in `test/broken`.

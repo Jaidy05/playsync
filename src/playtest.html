@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Playtest</title>
+<style>
+  :root { color-scheme: dark; font: 14px system-ui, sans-serif; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #14161a; color: #e8eaed; }
+  form { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; padding: 10px 14px; background: #1e2127; }
+  label { display: flex; gap: 8px; align-items: center; }
+  select, button { font: inherit; padding: 5px 9px; border-radius: 6px; border: 1px solid #444a55; background: #2a2e36; color: inherit; }
+  main { flex: 1; display: grid; gap: 6px; padding: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); min-height: 0; overflow: auto; }
+  section { display: flex; flex-direction: column; min-height: 320px; border: 2px solid #333842; border-radius: 8px; overflow: hidden; }
+  section:focus-within { border-color: #6ea8fe; }
+  h2 { font-size: 12px; font-weight: 600; margin: 0; padding: 5px 9px; background: #1e2127; }
+  iframe { flex: 1; border: 0; background: #fff; }
+</style>
+<form>
+  <strong>Playtest</strong>
+  <label>Players <select name="players"><option>1<option selected>2<option>3<option>4</select></label>
+  <label>Bots among them <select name="bots"><option selected>0<option>1<option>2<option>3</select></label>
+  <label>Connection <select name="net">
+    <option value="0,0">Same computer</option>
+    <option value="80,20">Typical home (80 ms)</option>
+    <option value="180,60">Phone data (180 ms)</option>
+    <option value="300,120">Bad (300 ms)</option>
+  </select></label>
+  <button>Restart</button>
+  <span>Click a window to control that player.</span>
+</form>
+<main></main>
+<script type="module">
+  const form = document.querySelector('form'), main = document.querySelector('main');
+  const q = new URLSearchParams(location.search);
+  for (const k of ['players', 'bots', 'net']) if (q.get(k)) form[k].value = q.get(k);
+  function start() {
+    const room = 'TEST' + Math.random().toString(36).slice(2, 7).toUpperCase();
+    const count = +form.players.value, bots = Math.min(+form.bots.value, count);
+    const [lag, jitter] = form.net.value.split(',');
+    main.replaceChildren(...Array.from({ length: count }, (_, i) => {
+      const isBot = i >= count - bots;
+      const box = document.createElement('section'), h = document.createElement('h2'), f = document.createElement('iframe');
+      h.textContent = `Player ${i + 1}${isBot ? ' (bot)' : ''}`;
+      f.src = '/?' + new URLSearchParams({ room, slot: i + 1, name: isBot ? `Bot ${i + 1}` : `Player ${i + 1}`, lag, jitter, bot: isBot ? 1 : 0 });
+      box.append(h, f);
+      return box;
+    }));
+  }
+  form.onsubmit = e => { e.preventDefault(); start(); };
+  form.onchange = start;
+  start();
+</script>
+</html>
